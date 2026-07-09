@@ -20,11 +20,13 @@ DATASETS = {
     "papalexi": {
         "id": "papalexi",
         "label": "Papalexi CRISPR KO screen",
-        "path": os.path.join(DATA_DIR, "papalexi_subset.h5ad"),
+        "path": os.path.join(DATA_DIR, "papalexi_full.h5ad"),
         "cell_type": "THP-1 monocytes",
         "description": (
-            "CRISPR knockout screen (control, IRF1, IFNGR1, STAT2) in THP-1 "
-            "monocytes probing immune and interferon biology."
+            "CRISPR knockout screen (control plus 10 interferon-pathway "
+            "knockouts: IRF1, IFNGR1, IFNGR2, STAT2, IRF7, ATF2, ETV7, "
+            "MARCH8, CAV1, PDL1) in THP-1 monocytes probing immune and "
+            "interferon biology."
         ),
     },
     "sciplex2": {
