@@ -13,9 +13,13 @@ prototype's in-process exec().
 
 Compute-not-generate: analyze() never fabricates a result. Every `result`
 and `figure_png_b64` it yields came out of run_in_subprocess, i.e. from
-code that actually executed against the real data.
+code that actually executed against the real data. interpret() is the one
+place model prose appears in a result: it is instructed to describe only
+what is already in the computed `result` dict, never to add numbers,
+mechanisms, or biology beyond it.
 """
 
+import json
 import os
 import re
 
@@ -26,6 +30,7 @@ from sandbox import SandboxExecutionError, SandboxTimeoutError, UnsafeCodeError
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 MODEL = "claude-opus-4-8"
+INTERPRET_MODEL = "claude-sonnet-5"
 MAX_TOKENS = 6000
 
 
@@ -96,6 +101,38 @@ def generate_code(client, schema: str, question: str, prior_messages: list):
     )
     code = extract_code(raw)
     return raw, code
+
+
+def interpret(client, question: str, result: dict) -> str:
+    """Turn a computed `result` dict into 2-3 plain-English sentences for a
+    non-expert. This is the ONLY place model prose appears in a result, so
+    the prompt grounds every sentence in the actual numbers by embedding the
+    real `question` and the JSON-serialized `result` and explicitly
+    forbidding claims beyond what `result` shows. Non-streaming call, Sonnet
+    (not Opus, which generate_code uses). Returns the extracted text using
+    the same join-content-blocks-where-type==text pattern as generate_code.
+    """
+    result_json = json.dumps(result, indent=2)
+    prompt = (
+        "A user asked this question about a single-cell dataset:\n\n"
+        f"{question}\n\n"
+        "Here is the computed result (the ONLY facts you may use):\n\n"
+        f"{result_json}\n\n"
+        "Write 2 to 3 plain-English sentences for a non-expert explaining "
+        "what this result shows in answer to the question. Ground every "
+        "statement strictly in the numbers above. Do NOT add claims, "
+        "mechanisms, or biology that are not directly supported by this "
+        "result. Do not use em dashes. Be concise."
+    )
+
+    resp = client.messages.create(
+        model=INTERPRET_MODEL,
+        max_tokens=MAX_TOKENS,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return "".join(
+        b.text for b in resp.content if getattr(b, "type", None) == "text"
+    )
 
 
 def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):

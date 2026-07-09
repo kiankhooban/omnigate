@@ -1,13 +1,16 @@
 """
-Tests for engine.py: generate_code() and the analyze() self-debug loop.
+Tests for engine.py: generate_code(), the analyze() self-debug loop, and
+interpret().
 
 No API key required and no real Claude call is made: a FAKE client stands
-in for anthropic.Anthropic, returning canned code blocks. No large dataset
-is loaded either: a tiny synthetic AnnData fixture is registered into
-datasets.DATASETS for the duration of each test.
+in for anthropic.Anthropic, returning canned code blocks or canned prose.
+No large dataset is loaded either: a tiny synthetic AnnData fixture is
+registered into datasets.DATASETS for the duration of each test.
 
 These tests assert the LOOP and the EVENTS (attempt numbers, event
-sequence, terminal event), not the biology of the computed result.
+sequence, terminal event) for generate_code/analyze, and for interpret they
+assert the PROMPT sent to the client is grounded in the real question and
+the real computed result (not the biology of the computed result itself).
 """
 
 import sys
@@ -20,9 +23,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import json
+
 import datasets
 import engine
-from engine import CONTRACT, analyze, extract_code, generate_code
+from engine import CONTRACT, analyze, extract_code, generate_code, interpret
 
 
 # --- fake Claude client ------------------------------------------------------
@@ -32,16 +37,18 @@ class FakeMessages:
     """Stands in for anthropic.Anthropic().messages. Returns the next canned
     response text on each .create() call (last response repeats if the loop
     calls more times than there are canned responses). Records every
-    `messages` list it was called with so tests can assert on conversation
-    state."""
+    `messages` list AND every full kwargs dict it was called with, so tests
+    can assert on conversation state and on call params (e.g. model)."""
 
     def __init__(self, responses):
         self.responses = responses
         self.calls = 0
         self.seen_messages = []
+        self.seen_kwargs = []
 
     def create(self, **kwargs):
         self.seen_messages.append(kwargs.get("messages"))
+        self.seen_kwargs.append(kwargs)
         idx = min(self.calls, len(self.responses) - 1)
         text = self.responses[idx]
         self.calls += 1
@@ -302,3 +309,69 @@ def test_load_key_not_invoked_by_any_test_path():
     # Sanity check on API key hygiene: engine.load_key must be a plain
     # function that these tests never call. No ANTHROPIC_API_KEY needed.
     assert callable(engine.load_key)
+
+
+# --- interpret -----------------------------------------------------------------
+
+
+def test_interpret_prompt_is_grounded_in_question_and_result():
+    # The prompt sent to the client must contain the real question text AND
+    # the JSON-serialized result, proving the interpretation is grounded in
+    # the actual computed values rather than free-floating prose.
+    client = FakeClient(["This dataset has 30 cells split evenly between groups."])
+    question = "how many cells are in each group?"
+    result = {"n_obs": 30, "group_counts": {"a": 15, "b": 15}}
+
+    interpret(client, question, result)
+
+    sent = client.messages.seen_messages[0]
+    assert len(sent) == 1
+    assert sent[0]["role"] == "user"
+    content = sent[0]["content"]
+    assert question in content
+    assert json.dumps(result, indent=2) in content
+
+
+def test_interpret_prompt_forbids_claims_beyond_result():
+    client = FakeClient(["stub"])
+    interpret(client, "any question", {"n_obs": 30})
+
+    content = client.messages.seen_messages[0][0]["content"]
+    assert "not" in content.lower()
+    assert "result" in content.lower()
+
+
+def test_interpret_returns_model_text_passed_through():
+    client = FakeClient(["The average score in group a is higher than group b."])
+    text = interpret(client, "which group scores higher?", {"mean_a": 0.7, "mean_b": 0.4})
+
+    assert text == "The average score in group a is higher than group b."
+
+
+def test_interpret_uses_sonnet_model():
+    client = FakeClient(["stub"])
+    interpret(client, "q", {"n_obs": 1})
+
+    assert client.messages.calls == 1
+    assert client.messages.seen_kwargs[0]["model"] == "claude-sonnet-5"
+
+
+def test_interpret_skips_thinking_blocks():
+    client = FakeClient(["final interpretation"])
+
+    class ThinkingBlock:
+        type = "thinking"
+        text = "internal reasoning that must not leak into the interpretation"
+
+    orig_create = client.messages.create
+
+    def create_with_thinking(**kwargs):
+        resp = orig_create(**kwargs)
+        resp.content = [ThinkingBlock()] + resp.content
+        return resp
+
+    client.messages.create = create_with_thinking
+
+    text = interpret(client, "q", {"n_obs": 1})
+    assert "internal reasoning" not in text
+    assert text == "final interpretation"
