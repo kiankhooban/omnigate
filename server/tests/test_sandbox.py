@@ -193,3 +193,33 @@ def test_run_in_subprocess_surfaces_child_traceback(tiny_h5ad):
     message = str(exc_info.value)
     assert "NameError" in message
     assert "this_name_does_not_exist" in message
+
+
+NUMPY_BOOL_CODE = """
+result = {"flag": np.bool_(True)}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+"""
+
+
+def test_run_in_subprocess_serializes_numpy_bool(tiny_h5ad):
+    # np.bool_ is not JSON-serializable and not an np.integer; sanitize must
+    # convert it to a real Python bool so the result round-trips.
+    out = run_in_subprocess(NUMPY_BOOL_CODE, tiny_h5ad, timeout=30)
+    assert out["result"]["flag"] is True
+
+
+UNSERIALIZABLE_CODE = """
+result = {"s": set([1, 2, 3])}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+"""
+
+
+def test_run_in_subprocess_unserializable_result_raises_execution_error(tiny_h5ad):
+    # A residual non-serializable value must surface as SandboxExecutionError
+    # carrying a traceback, NOT as a raw json.JSONDecodeError from a truncated
+    # results file.
+    with pytest.raises(SandboxExecutionError) as exc_info:
+        run_in_subprocess(UNSERIALIZABLE_CODE, tiny_h5ad, timeout=30)
+    assert str(exc_info.value).strip()

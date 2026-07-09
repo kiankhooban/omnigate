@@ -159,6 +159,11 @@ def sanitize(o):
         return {str(k): sanitize(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
         return [sanitize(v) for v in o]
+    # Extends the prototype's sanitize to cover numpy bool, which the
+    # prototype missed. np.bool_ is NOT an np.integer, so it needs its own
+    # branch and it must come before the np.integer check.
+    if isinstance(o, (np.bool_,)):
+        return bool(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, (np.floating,)):
@@ -187,12 +192,18 @@ def main():
             raise ValueError("code ran but did not save a figure to OUT_PNG")
         payload = {"ok": True, "result": sanitize(ns["result"]),
                    "stdout": buf.getvalue()}
+        # Serialize INSIDE the try. A residual non-serializable value (one
+        # sanitize did not cover) must raise here and fall into the except
+        # path so the parent gets a valid ok=False error payload, never a
+        # truncated file it mistakes for success.
+        text = json.dumps(payload)
     except Exception:
         payload = {"ok": False, "traceback": traceback.format_exc(),
                    "stdout": buf.getvalue()}
+        text = json.dumps(payload)
 
     with open(results_path, "w") as f:
-        json.dump(payload, f)
+        f.write(text)
 
 
 if __name__ == "__main__":
