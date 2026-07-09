@@ -1,0 +1,28 @@
+[project]
+name = "omnigate-server"
+version = "0.1.0"
+description = "OmniGate backend: FastAPI server for natural-language Scanpy analysis"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "anthropic",
+    "scanpy>=1.10",
+    "anndata>=0.10",
+    "numpy",
+    "pandas",
+    "scipy",
+    "scikit-learn",
+    "matplotlib",
+    "leidenalg",
+    "igraph",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+]
+
+[tool.uv]
+package = false
