@@ -20,10 +20,11 @@
 ## Method (what the code computes)
 
 ### The atlas
-~22 real perturbations from the FULL h5ad files in `data/raw/` (NOT the subsets — the subsets only have the 6 originally-chosen perturbations):
-- `PapalexiSatija2021_eccite_arrayed_RNA.h5ad` — 10 immune KOs (ETV7, IRF1, ATF2, IRF7, MARCH8, IFNGR1, STAT2, ...), THP-1.
-- `AdamsonWeissman2016_GSM2406675_10X001.h5ad` — 8 UPR CRISPRi KDs (SPI1, EP300, SNAI1, ZNF326, BHLHE40, DDIT3, ...), K562.
-- `SrivatsanTrapnell2020_sciplex2.h5ad` — 4 drugs (Dex, Nutlin, SAHA, BMS), A549 (pick one representative dose each, or keep dose as a tag).
+~21 real perturbations (10 + 7 + 4) from the FULL h5ad files (NOT the subsets — the subsets only have the 6 originally-chosen perturbations). Corrected against the real files 2026-07-08 (handover directive item 5):
+- `PapalexiSatija2021_eccite_arrayed_RNA.h5ad` — 10 immune KOs (ATF2, CAV1, ETV7, IFNGR1, IFNGR2, IRF1, IRF7, MARCH8, PDL1, STAT2) plus `control`, THP-1.
+- `AdamsonWeissman2016...h5ad` — **7** UPR CRISPRi KDs, K562. WARNING: the real `obs.perturbation` is NOT as originally documented. Values: `['*', '62(mod)_pBA581', 'BHLHE40_pDS258', 'CREB1_pDS269', 'DDIT3_pDS263', 'EP300_pDS268', 'SNAI1_pDS266', 'SPI1_pDS255', 'ZNF326_pDS262', 'nan']`: 7 gene-named knockdowns, NO `control` label, gene symbols carry `_pDSxxx` plasmid suffixes, `nan` rows exist, and `obs.nperts` takes {0,1,2} (some cells carry two perturbations). C1 MUST: strip the `_pDSxxx` suffix to recover symbols; resolve the control against scPerturb documentation rather than guessing (`*` is the likely control, `62(mod)_pBA581` is a construct not a gene); drop `nan`; filter to `nperts == 1`.
+- `SrivatsanTrapnell2020_sciplex2.h5ad` (145 MB, present at `~/Desktop/cell-sandbox/data/raw/`) — 4 drugs, A549. `obs.perturbation`: BMS, Dex, Nutlin, SAHA, control; `obs.dose_value` has 8 values plus `nan` (pick one representative dose each, or keep dose as a tag).
+- Shared gene space is confirmed FINE (no ENSEMBL mismatch): intersection across the three is **13,931** symbols, **13,819** after dropping `RPL*`/`RPS*`/`MT-`. All symbol-namespaced.
 
 NOTE: the full files are the large `*.h5ad` in `~/Desktop/cell-sandbox/data/raw/` (already downloaded there). Copy the three full files into OmniGate `data/raw/` (they are gitignored). The atlas builder reads them.
 
@@ -37,7 +38,15 @@ Shared gene space = intersection of measured genes across the three datasets, mi
 4. Claude decision layer: mechanism (2-4 sentences grounded in the neighbors), novelty, worth-testing verdict.
 
 ### Self-audit (the trust centerpiece, fully computed)
-Leave-one-out over the atlas: for each perturbation, hold it out, select its k nearest neighbors AMONG THE REST **by signature cosine similarity** (computed), blend, and compare the predicted signature to the held-out true signature via: top-N gene-set Jaccard + directional agreement (fraction of predicted up/down genes with correct sign). Report the per-perturbation scores, the mean, within-domain vs cross-domain breakdown, and a random-baseline comparison (shuffle gene labels). This validates the blending method on real held-out data. Deployment neighbor-selection differs (Claude picks analogs, since a novel query has no signature) — state this honestly; the audit bounds how good the blend is WHEN neighbors are well-chosen.
+Leave-one-out over the atlas: for each perturbation, hold it out, select its k nearest neighbors AMONG THE REST, blend, and compare the predicted signature to the held-out true signature via: top-N gene-set Jaccard + directional agreement (fraction of predicted up/down genes with correct sign). Report the per-perturbation scores, the mean, within-domain vs cross-domain breakdown.
+
+**Three arms over the same held-out perturbations, same `blend` and `overlap` (handover directive item 4).** The original single-arm design (cosine neighbors) measured only whether the OVERLAP METRIC is nontrivial, never whether Claude picking the neighbors beats chance. But neighbor selection IS the deployed product, so measure it:
+- **`random_neighbors`**: k drawn uniformly from the rest. The floor for neighbor selection.
+- **`claude_neighbors`**: BLIND. Claude sees only the held-out perturbation's identity, never its signature, and picks k from the rest. This is the DEPLOYED pipeline, and the arm the demo claim depends on.
+- **`cosine_neighbors`**: the existing arm. It uses the held-out signature, so it is an ORACLE CEILING (label it so in the UI, not as performance).
+Keep the shuffle-gene-labels baseline too; it answers a different, still-useful question (is the overlap metric nontrivial). Deployment neighbor-selection matches the `claude_neighbors` arm, so the audit now bounds the ACTUAL pipeline, not just the blend.
+
+Two operational notes: (1) `claude_neighbors` needs ~21 API calls, so precompute it once into a committed JSON artifact (C5's `GET /api/audit` is precomputed at startup and cannot make API calls per boot). (2) With n ~ 21, report a bootstrap confidence interval or a permutation p-value on the DIFFERENCE BETWEEN ARMS. Do not claim significance from a bare point estimate.
 
 ## Asset reuse (from the paused sibling project `~/Desktop/cell-sandbox`)
 Lift and restyle these into OmniGate's `web/` (they already match the navy/powder design family):
@@ -51,16 +60,16 @@ Read them for structure; restyle to OmniGate's `docs/DESIGN.md`. Do not import c
 ### Task C1: Atlas builder
 **Files:** `server/atlas_build.py`, output `server/atlas.json` (or `.npz` + `.json` meta); `server/tests/test_atlas.py`.
 - [ ] Copy the three FULL h5ad files from `~/Desktop/cell-sandbox/data/raw/` into `data/raw/`.
-- [ ] For each of the ~22 perturbations: pull perturbed + that dataset's control, normalize (total-count + log1p), `rank_genes_groups` (Wilcoxon), take log2FC over the shared gene space, record top up/down (QC-filtered). Tag domain + cell_line.
+- [ ] For each of the ~21 perturbations: pull perturbed + that dataset's control (for adamson: strip `_pDSxxx` suffixes, resolve the control per scPerturb docs, drop `nan`, filter `nperts == 1`), normalize (total-count + log1p), `rank_genes_groups` (Wilcoxon), take log2FC over the shared gene space, record top up/down (QC-filtered). Tag domain + cell_line.
 - [ ] Write the atlas artifact (perturbation entries + the shared gene list).
 - [ ] Test: atlas has >= 20 perturbations; shared gene space non-empty; every entry has a signature vector of the right length and non-empty top_up/top_down; domains present.
 - [ ] Verify + commit.
 
 ### Task C2: Computed self-audit (leave-one-out) — pure, TDD
 **Files:** `server/predict_core.py` (pure functions), `server/tests/test_predict_core.py`.
-- [ ] `cosine_neighbors(sig, atlas, k, exclude_id)`, `blend(neighbors) -> predicted_sig`, `overlap(pred, true, n) -> {jaccard, directional}` — pure, deterministic.
-- [ ] `leave_one_out(atlas, k) -> {per_perturbation, mean, within_domain, cross_domain, random_baseline}`.
-- [ ] TDD: a synthetic mini-atlas where two perturbations are near-identical yields high overlap; the random baseline is lower than the real mean; directional agreement computed correctly on hand-checked vectors.
+- [ ] `cosine_neighbors(sig, atlas, k, exclude_id)`, `random_neighbors(atlas, k, exclude_id, seed)`, `blend(neighbors) -> predicted_sig`, `overlap(pred, true, n) -> {jaccard, directional}` — pure, deterministic.
+- [ ] `leave_one_out(atlas, k, claude_choices=None) -> {arms: {random_neighbors, claude_neighbors, cosine_neighbors}, shuffle_baseline, n, arm_difference_ci}`. Each arm reports per_perturbation, mean, within_domain, cross_domain over the SAME held-out set and the SAME `blend`/`overlap`. `cosine_neighbors` is the oracle ceiling. `claude_neighbors` uses an INJECTED `claude_choices` mapping (held-out id -> chosen neighbor ids) so the pure function stays key-free and testable; the real mapping is precomputed in C3/C5. Report a bootstrap CI or permutation p-value on the difference between arms (n ~ 21).
+- [ ] TDD: a synthetic mini-atlas where two perturbations are near-identical yields high overlap; `random_neighbors` mean < `cosine_neighbors` mean; a `claude_choices` that picks the near-identical neighbor beats `random_neighbors`; the shuffle-gene-labels baseline is lowest; directional agreement computed correctly on hand-checked vectors; the arm-difference CI is computed deterministically under a fixed seed.
 - [ ] Verify (no key needed) + commit.
 
 ### Task C3: Prediction endpoint (computed blend + Claude analogy/decision)
@@ -77,12 +86,12 @@ Read them for structure; restyle to OmniGate's `docs/DESIGN.md`. Do not import c
 
 ### Task C5: The self-audit panel (trust centerpiece)
 **Files:** `web/src/components/AuditPanel.tsx`; `GET /api/audit` (returns the C2 LOO summary, precomputed at startup).
-- [ ] A panel that shows: "Measured accuracy on N held-out real perturbations" — the LOO mean overlap vs random baseline, within-domain vs cross-domain, and a small per-perturbation distribution. Plain-English one-liner ("recovers X% of top DE genes on held-out perturbations, vs Y% by chance"). This is the claim no chatbot can make; make it prominent and honest.
-- [ ] Verify: the audit numbers render and match the backend; the caveat (cross-dataset, small atlas, extensible to full scPerturb) is stated. Commit.
+- [ ] A panel that shows the THREE arms on the same N ~ 21 held-out real perturbations: `claude_neighbors` (the deployed pipeline) vs `random_neighbors` (the floor) vs `cosine_neighbors` (labeled ORACLE CEILING, not performance), plus within-domain vs cross-domain and a small per-perturbation distribution. Lead with the honest claim: "Claude-picked neighbors recover X% of top DE genes on held-out perturbations, vs Y% by random selection" with the arm-difference CI/p. The `claude_neighbors` arm is precomputed into a committed JSON artifact (the ~21 API calls cannot run per boot); `GET /api/audit` serves it. This claude-vs-random gap is the claim no chatbot can make; make it prominent and honest.
+- [ ] Verify: the audit numbers render and match the backend; the caveat (cross-dataset, small atlas n ~ 21, extensible to full scPerturb) and the oracle-ceiling labeling are stated. Commit.
 
 ## Demo beat this enables
-"What happens if I knock out JAK1?" -> predicted interferon-down signature blended from the real IRF1/STAT2/IFNGR1 measurements, high confidence (dense interferon neighborhood), worth-testing verdict -> then the self-audit: "on 22 held-out real perturbations this method recovers X% of top DE genes vs Y% by chance." Computed, honest, and impossible for a plain chatbot to claim.
+"What happens if I knock out JAK1?" -> predicted interferon-down signature blended from the real IRF1/STAT2/IFNGR1 measurements, high confidence (dense interferon neighborhood), worth-testing verdict -> then the self-audit: "on ~21 held-out real perturbations, Claude-picked neighbors recover X% of top DE genes vs Y% by random selection" (with an oracle-ceiling arm shown for context). Computed, honest, and impossible for a plain chatbot to claim.
 
 ## Explicitly out of scope for Phase C
 - A learned model (GEARS/scGPT-style). The k-NN blend is deliberately simple, transparent, and honestly modest; that is the point.
-- Expanding beyond ~22 perturbations (note the method extends to full scPerturb; don't build it now).
+- Expanding beyond ~21 perturbations (note the method extends to full scPerturb; don't build it now). Do NOT download Replogle 2022 or scale the atlas; report a confidence interval on the arm-difference at n ~ 21 instead.

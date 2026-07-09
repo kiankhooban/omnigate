@@ -19,6 +19,14 @@
 - Follow `docs/DESIGN.md`. No em dashes. No marketing buzzwords. Reduced-motion required.
 - Commit + push after each task.
 
+## Handover directive (2026-07-08) — read before resuming
+Source: `output/OmniGate-Agent-Handover-2026-07-08.md` (verified, in the Brain vault; do NOT write to that vault). Changes to this plan, encoded here so they survive context compaction:
+1. `/api/upload` is DEFERRED to Phase D (after Task 14, may be dropped): demo-hazardous (arbitrary judge `.h5ad` with unseen obs/gene/control labels, live) and it mutates the dataset registry at runtime. Not worth it before the demo path exists.
+2. NEW Task 7 = automatic negative control (falsification beat), the sharpest expression of compute-not-generate. It extends the result schema, so it lands BEFORE the frontend.
+3. Build Phase B mode-aware (see the Phase B note): the store needs a `controlling` phase, and the result shell must host three result types (analysis; analysis + attached negative control; prediction + audit). Do not build a single-purpose shell.
+4. Phase C gets a third audit arm that measures the pipeline actually shipped (Claude neighbor-selection), plus corrected atlas facts. See the amended `docs/PHASE-C-PREDICT-AND-AUDIT.md`.
+5. `claude-opus-4-8` is a VALID model id (Opus 4.8), used deliberately. Do not "fix" it.
+
 ## File Structure
 ```
 server/
@@ -92,15 +100,29 @@ reference/omnigate_prototype.py   # the proven engine (seed)
 - [ ] Test the event sequence with a mocked engine (no key): a normal run emits code_delta*..code_done, run_start, result, figure, interpretation, done; an error run includes run_error + run_retry before success.
 - [ ] Verify: unit test green; manual live check with a real key produces the stream. Commit.
 
-### Task 7 (SHOULD): `/api/upload` an `.h5ad`
-**Files:** Modify `server/app.py`, `datasets.py`.
-- [ ] `POST /api/upload` (multipart, size cap e.g. 200MB) saves to a temp path, registers a session dataset id, returns its schema summary. Guard: reject non-`.h5ad`, enforce the cap, never trust the filename for paths.
-- [ ] Test: a small fixture `.h5ad` uploads and appears in `/api/datasets`; an oversize/again-typed file is rejected.
-- [ ] Verify + commit.
+### Task 7: Automatic negative control (falsification beat) [engine]
+> Inserted by the 2026-07-08 handover directive (`output/OmniGate-Agent-Handover-2026-07-08.md`). Replaces `/api/upload`, which is DEFERRED to Phase D (after Task 14, may be dropped).
+
+**Files:** Modify `server/engine.py`; extend `server/tests/test_engine.py`.
+
+Rationale: the product claim is "compute, not generate." The sharpest proof is Claude producing a result and then writing and running the analysis designed to destroy it. After a successful analysis whose `result` carries a score shift, Claude writes a second snippet that permutes the condition labels ~200 times, builds a null distribution of the score difference, and reports an empirical p-value. This EXTENDS the result schema, so it MUST land before the frontend (Tasks 8-14) renders that schema.
+
+Verified constraints (measured 2026-07-08; do NOT re-derive or re-litigate):
+- `sandbox.validate_code()` already ACCEPTS `np.random.default_rng`, `np.random.permutation`, and `for` loops (numpy is allowlisted, loop nodes unchecked, only dunders + bare `DENIED_NAMES` are rejected). Do NOT widen or touch the allowlist.
+- A full-DE permutation null is INFEASIBLE: one `rank_genes_groups(wilcoxon)` on papalexi is ~8.4s, so 200x far exceeds the 45s wall clock. Do NOT build a DE-recompute null and do NOT raise the `run_in_subprocess` timeout.
+- A SCORE-SHIFT null is effectively free: 200 label permutations of an already-computed per-cell score is ~0.02s. Build THIS one.
+
+- [ ] After a successful run (after the `interpretation` event), when `result` carries a score shift, have the engine ask Claude (reuse `generate_code_stream`) for a control snippet that: permutes the condition label vector ~200 times, recomputes the mean difference of the already-computed per-cell score, returns `{observed, null_mean, null_sd, empirical_p, n_perm}`, AND saves its own figure to `OUT_PNG` (the child harness at `sandbox.py:189-192` requires BOTH a JSON-serializable `result` and a figure). Use a null histogram with the observed statistic marked; that figure is the demo.
+- [ ] Emit new events from `engine.analyze` AFTER `interpretation` and before `done`: `control_start`, `control_result {result}`, `control_figure {png_b64}`. Reuse `generate_code_stream()`, `validate_code()`, `run_in_subprocess()` UNCHANGED. NO `app.py` change is required (`post_analyze` forwards any event dict via `json.dumps`).
+- [ ] Best-effort and honest: if there is no score-shift result to falsify, or the control snippet fails after its retries, SKIP the control cleanly (still yield `done`; do not fail the whole analysis; never fabricate a p-value).
+- [ ] Tests (mocked, key-free, same style as Tasks 4-6): the fake client returns a control snippet; assert `control_start`, `control_result` (carrying `empirical_p`/`n_perm`), `control_figure` are emitted after `interpretation` and before `done`; assert the skip path when `result` carries no score shift.
+- [ ] Verify: `uv run pytest` green (no key). Commit.
 
 ---
 
 ## Phase B — Frontend
+
+> **Build mode-aware (handover directive item 3).** The result view is NOT single-purpose. It must host three result types without a rewrite: (a) a plain analysis, (b) an analysis with an attached negative control (the `control_*` events from Task 7: a null-histogram figure + `{observed, null_mean, null_sd, empirical_p, n_perm}`), and (c) later, a prediction with a self-audit panel (Phase C). The store phase enum gains a `controlling` phase. Design the result shell and store around these three shapes now; do not build something you will tear apart when Phase C lands.
 
 ### Task 8: Web scaffold + design tokens + fonts
 **Files:** scaffold `web/` (Vite React TS), `web/src/index.css`, tailwind config, `web/package.json`.
@@ -121,7 +143,7 @@ reference/omnigate_prototype.py   # the proven engine (seed)
 
 ### Task 11: SSE client + store
 **Files:** `web/src/lib/sse.ts`, `web/src/state/useOmni.ts`.
-- [ ] `analyze(datasetId, question, handlers)` opens the SSE POST stream and dispatches typed events. zustand store holds: phase (`idle|streaming_code|running|retrying|done|failed`), current code (accumulated from code_delta), attempts, result, figure_b64, interpretation, error.
+- [ ] `analyze(datasetId, question, handlers)` opens the SSE POST stream and dispatches typed events. zustand store holds: phase (`idle|streaming_code|running|retrying|controlling|done|failed`), current code (accumulated from code_delta), attempts, result, figure_b64, interpretation, control (`{result, figure_b64}` from the Task 7 `control_*` events, when present), error.
 - [ ] Verify: against the live backend, a question drives the store through the phases. Commit.
 
 ### Task 12: Result screen — live code panel + run status/retry
@@ -132,6 +154,7 @@ reference/omnigate_prototype.py   # the proven engine (seed)
 ### Task 13: Result screen — figure + stats + interpretation + controls
 **Files:** `FigureView.tsx`, `StatsReadout.tsx`, `Interpretation.tsx`; modify `ResultScreen.tsx`.
 - [ ] FigureView: the decoded PNG, large, hairline frame, download button. StatsReadout: `result` dict as clean mono key/values or a small table, headline number emphasized. Interpretation: serif headline (one-line answer) + Inter body + tiny "INTERPRETATION" label. Controls: show/hide code, re-run, download.
+- [ ] Negative-control panel (from Task 7 `control_*` events, when present): render the null-histogram figure and the falsification readout (`observed`, `null_mean`, `null_sd`, `empirical_p`, `n_perm`) with a plain-English one-liner ("we tried to destroy this result by shuffling the labels 200 times; p = ..."). Present it as attached to the analysis, not a separate result. Absent gracefully when the run had no control.
 - [ ] Verify: a full run renders code + figure + stats + interpretation coherently in the IWC result aesthetic. Commit.
 
 ### Task 14: End-to-end wire, honest-failure UI, polish
@@ -146,4 +169,15 @@ reference/omnigate_prototype.py   # the proven engine (seed)
 - Keep the backend key-free in tests (mock the Anthropic client). Only Task 6/14 live checks use the real key from `.env`.
 - If a task's design is ambiguous, prefer the DESIGN.md reference intent and the SPEC demo (§8) as the source of truth.
 - Do not touch `~/Desktop/cell-sandbox` (a sibling project under separate active development).
+- Per the 2026-07-08 handover directive: Task 7 is now the automatic negative control (engine); `/api/upload` is deferred to Phase D below. Build the frontend (Tasks 8-14) mode-aware per the Phase B note.
+
+## Phase D — Deferred / optional (after Task 14; may be dropped)
+
+### Task 15 (SHOULD, DEFERRED): `/api/upload` an `.h5ad`
+Deferred from Phase A by the 2026-07-08 handover directive. Do this ONLY after the full demo path (Tasks 1-14) works and is verified, and only if time permits. It is demo-hazardous (a judge-supplied `.h5ad` carries obs columns, gene names, and control labels `schema_card` has never seen, live on stage) and it mutates the dataset registry at runtime.
+
+**Files:** Modify `server/app.py`, `datasets.py`.
+- [ ] `POST /api/upload` (multipart, size cap e.g. 200MB) saves to a server-generated temp path, registers a session dataset id, returns its schema summary. Guard: reject non-`.h5ad`, enforce the cap before consuming the whole file, never trust the client filename for paths.
+- [ ] Test: a small fixture `.h5ad` uploads and appears in `/api/datasets`; an oversize (monkeypatch the cap low) and a wrong-type file are rejected.
+- [ ] Verify + commit.
 ```
