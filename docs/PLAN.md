@@ -1,0 +1,149 @@
+# OmniGate Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development to execute this plan task-by-task (fresh implementer per task, review between). Steps use `- [ ]`.
+
+**Goal:** Ship OmniGate — a web app where a plain-English biology question becomes real, executed Scanpy analysis (code shown, plot + numbers + interpretation), with a self-debug loop and honest failure.
+
+**Architecture:** Python FastAPI backend (the execution engine, seeded by `reference/omnigate_prototype.py`) + React/Vite/TS/Tailwind frontend (`docs/DESIGN.md`). SSE streams Claude writing code live, then run status, then the result.
+
+**Tech Stack:** Python 3.12 + uv, FastAPI, uvicorn, anthropic (Python SDK), scanpy/anndata/numpy/pandas/scipy/scikit-learn/matplotlib/leidenalg/igraph. React 18 + Vite + TypeScript + Tailwind v3 (pinned) + zustand + @fontsource.
+
+## Global Constraints
+- **Compute, not generate.** The result is code that ran on real data. Never present model prose as the computed answer. The code is always viewable in the UI.
+- **The engine is already proven.** Port and harden `reference/omnigate_prototype.py`; do not rewrite the code-gen/execute/debug logic from scratch. It handles schema card, code-gen, execute, self-debug, and honest failure.
+- **Sandbox = AST allowlist + separate subprocess + `resource` rlimits + wall-clock timeout + matplotlib Agg** (SPEC 5.2). This is demo-grade; say so in the UI. It is NOT production isolation.
+- **API key only from `.env`.** Never log, echo, print, or commit `ANTHROPIC_API_KEY`. `.gitignore` already excludes `.env`.
+- **Tests must pass with NO API key** by mocking the Anthropic client. Only manual/live checks may use a real key.
+- **Real data only.** No synthetic data presented as real. Honest failure when the dataset cannot answer.
+- Models: code-gen `claude-opus-4-8` (credits unlimited; correctness first), interpretation `claude-sonnet-5`.
+- Follow `docs/DESIGN.md`. No em dashes. No marketing buzzwords. Reduced-motion required.
+- Commit + push after each task.
+
+## File Structure
+```
+server/
+  pyproject.toml            # uv project (backend deps)
+  datasets.py               # dataset registry + schema_card()
+  sandbox.py                # validate_code() (AST) + run_in_subprocess()
+  engine.py                 # generate_code(), analyze() loop, interpret()
+  app.py                    # FastAPI: /api/datasets, /api/analyze (SSE), /api/upload
+  tests/
+    test_sandbox.py
+    test_datasets.py
+    test_engine.py
+web/
+  (Vite React TS Tailwind app; components below)
+  src/index.css             # DESIGN.md tokens + fonts
+  src/state/useOmni.ts      # zustand store
+  src/lib/sse.ts            # SSE client for /api/analyze
+  src/components/AskScreen.tsx, ExampleCard.tsx, DatasetPicker.tsx
+  src/components/ResultScreen.tsx, CodePanel.tsx, FigureView.tsx,
+                 StatsReadout.tsx, Interpretation.tsx
+data/raw/                   # 3 subset .h5ad (already present)
+reference/omnigate_prototype.py   # the proven engine (seed)
+```
+
+---
+
+## Phase A — Backend engine
+
+### Task 1: Backend scaffold + `/api/datasets`
+**Files:** Create `server/pyproject.toml`, `server/datasets.py`, `server/app.py`, `server/tests/test_datasets.py`.
+- [ ] uv project with deps listed in Tech Stack. `uv sync`.
+- [ ] `datasets.py`: a `DATASETS` registry (id, label, path, cell_type, one-line description) for the 3 files in `data/raw/`, and `schema_card(adata) -> str` ported verbatim from `reference/omnigate_prototype.py` (the `schema_card` function). Add `load(dataset_id) -> AnnData` and `list_datasets() -> list[dict]` (id, label, cell_type, n_cells, n_genes, description).
+- [ ] `app.py`: FastAPI app, CORS for the vite dev origin, `GET /api/datasets -> list_datasets()`.
+- [ ] Test: `list_datasets()` returns 3 entries with correct ids and n_cells > 0; `schema_card` contains "obs columns" and the perturbation values.
+- [ ] Verify: `uvicorn app:app` then `curl localhost:PORT/api/datasets` returns 3 datasets. Commit.
+
+### Task 2: `sandbox.validate_code()` — AST allowlist (pure, TDD)
+**Files:** Create `server/sandbox.py`, `server/tests/test_sandbox.py`.
+- [ ] Write failing tests first: allowed imports (`scanpy, numpy, pandas, matplotlib.pyplot, sklearn, scipy, leidenalg, igraph, json, re, math, collections, itertools, functools, statistics, warnings, anndata`) pass; denied (`os, sys, subprocess, socket, shutil, pathlib, requests, urllib`) raise `UnsafeCodeError`; bare `open(`, `eval(`, `exec(`, `__import__`, and any dunder attribute (`__globals__`, `__builtins__`, `__subclasses__`) raise.
+- [ ] Implement `validate_code(code: str) -> None` using `ast.walk`: inspect `Import`/`ImportFrom` module roots against an allowlist set; scan `Name` ids and `Attribute` attrs against a denylist; raise `UnsafeCodeError(msg)` on violation.
+- [ ] Verify: `pytest server/tests/test_sandbox.py` green. Commit.
+
+### Task 3: `sandbox.run_in_subprocess()` — isolated executor
+**Files:** Modify `server/sandbox.py`; extend `test_sandbox.py`.
+- [ ] `run_in_subprocess(code, dataset_path, timeout=45) -> {result: dict, figure_png_b64: str, stdout: str}`: writes the model code + a runner harness to a temp dir; spawns a child `python` that, in a preexec_fn, sets `resource.setrlimit(RLIMIT_CPU, 30)` and `RLIMIT_AS ~4GB`; the harness sets `matplotlib.use("Agg")`, loads the AnnData from `dataset_path` as `adata`, injects `sc, np, pd, plt, OUT_PNG`, `exec`s the (already `validate_code`-checked) code, then JSON-dumps `result` (sanitized) and confirms OUT_PNG exists; parent enforces a wall-clock timeout and kills on overrun; base64-encodes the PNG.
+- [ ] Reuse the `sanitize()` and `run_code` contract shape from the prototype. `validate_code` is called before spawning.
+- [ ] Tests: a known-good snippet (e.g. compute `result={'n': adata.n_obs}` and savefig) returns result + non-empty png; a `while True: pass` snippet is killed by timeout and raises; a snippet importing `os` is rejected by `validate_code` before running.
+- [ ] Verify: green (these tests need no API key). Commit.
+
+### Task 4: `engine.generate_code()` + `analyze()` self-debug loop (TDD, mocked Claude)
+**Files:** Create `server/engine.py`, `server/tests/test_engine.py`.
+- [ ] Port `CONTRACT`, `extract_code`, `load_key` from the prototype. `generate_code(client, schema, question, prior_messages) -> (raw_text, code)` calls the Anthropic client and pulls the text block (handle `ThinkingBlock`: join blocks where `type=="text"`).
+- [ ] `analyze(client, dataset_id, question, max_attempts=4)` generator: builds schema card, loops attempts calling `generate_code` then `sandbox.run_in_subprocess`; on exception, appends the traceback as a user turn and retries (the prototype's loop). Yields structured events (see Task 6 contract) rather than printing.
+- [ ] Tests use a FAKE client (no key): (a) client returns good code -> one success event with result+figure; (b) client returns truncated/broken code first, then good -> a run_error event then success on attempt 2; (c) client returns honest-failure code (no answerable data) -> success event whose `result` carries an `error`/`note` and the figure is a labeled panel. Assert the loop and events, not the biology.
+- [ ] Verify: green with no key. Commit.
+
+### Task 5: `engine.interpret()` — plain-English interpretation (TDD, mocked)
+**Files:** Modify `server/engine.py`, `test_engine.py`.
+- [ ] `interpret(client, question, result) -> str`: a `claude-sonnet-5` call turning the computed `result` dict into 2-3 grounded sentences; must not add claims beyond `result`. Test with a fake client asserting the prompt includes the result and the return is passed through.
+- [ ] Verify green. Commit.
+
+### Task 6: `/api/analyze` SSE streaming
+**Files:** Modify `server/app.py`; add `server/tests/test_app.py`.
+- [ ] `POST /api/analyze {dataset_id, question}` returns `text/event-stream`. Event contract (each `data:` is JSON `{type, ...}`):
+  - `code_delta {text}` (streamed code tokens; use the SDK streaming API for the code-gen call),
+  - `code_done {attempt, code}`,
+  - `run_start {attempt}`, `run_error {attempt, traceback}`, `run_retry {attempt}`,
+  - `result {result}`, `figure {png_b64}`, `interpretation {text}`,
+  - `done {attempts}` or `failed {reason}`.
+- [ ] Wire streaming code-gen into `analyze` (emit `code_delta` as tokens arrive). Keep the key server-side only.
+- [ ] Test the event sequence with a mocked engine (no key): a normal run emits code_delta*..code_done, run_start, result, figure, interpretation, done; an error run includes run_error + run_retry before success.
+- [ ] Verify: unit test green; manual live check with a real key produces the stream. Commit.
+
+### Task 7 (SHOULD): `/api/upload` an `.h5ad`
+**Files:** Modify `server/app.py`, `datasets.py`.
+- [ ] `POST /api/upload` (multipart, size cap e.g. 200MB) saves to a temp path, registers a session dataset id, returns its schema summary. Guard: reject non-`.h5ad`, enforce the cap, never trust the filename for paths.
+- [ ] Test: a small fixture `.h5ad` uploads and appears in `/api/datasets`; an oversize/again-typed file is rejected.
+- [ ] Verify + commit.
+
+---
+
+## Phase B — Frontend
+
+### Task 8: Web scaffold + design tokens + fonts
+**Files:** scaffold `web/` (Vite React TS), `web/src/index.css`, tailwind config, `web/package.json`.
+- [ ] Vite React TS; Tailwind v3 (pin, do NOT use v4). Install `@fontsource-variable/newsreader`, `@fontsource-variable/inter`, `@fontsource/ibm-plex-mono`, `@fontsource-variable/caveat` (marker). Map DESIGN.md OKLCH tokens to CSS vars + Tailwind colors; fonts: display=Newsreader, sans=Inter, mono=IBM Plex Mono, marker=Caveat.
+- [ ] Base shell: powder bg, grain overlay, one glow blob, a serif H1 + tiny tracked label to prove the "font contradiction".
+- [ ] Verify: shell reads navy-on-powder editorial; fonts load offline; `npm run build` passes. Commit.
+
+### Task 9: Ask screen — hero, input, dataset picker, CTA (static)
+**Files:** `web/src/components/AskScreen.tsx`, `DatasetPicker.tsx`, `App.tsx`.
+- [ ] Centered marker-font hero question ("what do you want to know?"), command input (rounded, magnifier, placeholder from SPEC), quiet segmented dataset picker (loads `/api/datasets`), black pill "Run analysis ->" CTA with press state.
+- [ ] Verify: matches DESIGN Ask-screen layout; dataset picker shows the 3 datasets; contrast holds. Commit.
+
+### Task 10: Ask screen — floating example cards + annotations + texture
+**Files:** `web/src/components/ExampleCard.tsx`; modify `AskScreen.tsx`.
+- [ ] 3-4 floating pastel cards (blue/peach/green/purple tints) positioned asymmetrically around the input, each: tiny tracked label chip + short title + a handwritten (Caveat) annotation nearby ("<- try this"). Clicking a card fills the input with a real question. Add subtle glow blobs + optional dotted connector. Respect reduced-motion (no idle drift).
+- [ ] Example questions (real, answerable on the default immune dataset): "Which knockout most reduces the interferon response?", "Cluster the cells and find the odd population.", "Which genes separate STAT2 knockout from control?"
+- [ ] Verify: cards float, annotations read as handwriting, clicking seeds the input. Commit.
+
+### Task 11: SSE client + store
+**Files:** `web/src/lib/sse.ts`, `web/src/state/useOmni.ts`.
+- [ ] `analyze(datasetId, question, handlers)` opens the SSE POST stream and dispatches typed events. zustand store holds: phase (`idle|streaming_code|running|retrying|done|failed`), current code (accumulated from code_delta), attempts, result, figure_b64, interpretation, error.
+- [ ] Verify: against the live backend, a question drives the store through the phases. Commit.
+
+### Task 12: Result screen — live code panel + run status/retry
+**Files:** `web/src/components/ResultScreen.tsx`, `CodePanel.tsx`.
+- [ ] CodePanel: IBM Plex Mono, code types in from `code_delta` (reduced-motion: show final instantly), lightweight syntax highlight, shown by default, collapsible. Run status line: "writing code..." -> "running..." -> on error a calm "caught an error, fixing it..." with the traceback collapsible, then the corrected code types in. This self-correction moment is the signature; make it legible.
+- [ ] Verify: with a question that triggers a retry (or a forced one), the retry shows and resolves. Commit.
+
+### Task 13: Result screen — figure + stats + interpretation + controls
+**Files:** `FigureView.tsx`, `StatsReadout.tsx`, `Interpretation.tsx`; modify `ResultScreen.tsx`.
+- [ ] FigureView: the decoded PNG, large, hairline frame, download button. StatsReadout: `result` dict as clean mono key/values or a small table, headline number emphasized. Interpretation: serif headline (one-line answer) + Inter body + tiny "INTERPRETATION" label. Controls: show/hide code, re-run, download.
+- [ ] Verify: a full run renders code + figure + stats + interpretation coherently in the IWC result aesthetic. Commit.
+
+### Task 14: End-to-end wire, honest-failure UI, polish
+**Files:** across `web/`.
+- [ ] Wire Ask -> analyze -> Result. Honest-failure UI: when `result` carries an error/note, present it as a clear "this dataset can't answer that, here's why" state (not an error crash), still showing the labeled fallback figure. Reduced-motion pass. Empty/first-run state teaches the interface.
+- [ ] Verify (live, real key): the 3 demo questions from SPEC 8 each produce a correct real result; the unanswerable dose-time question fails honestly; a self-correction is visible on at least one. `npm run build` passes; no console errors. Commit.
+
+---
+
+## Notes for the executor
+- Start at **Task 1**. The engine logic is proven in `reference/omnigate_prototype.py` — read it first; port `schema_card`, `CONTRACT`, `extract_code`, `sanitize`, the run/debug loop, and the honest-failure behavior. Your job is to harden the sandbox (Task 2-3) and wrap it in FastAPI + a UI.
+- Keep the backend key-free in tests (mock the Anthropic client). Only Task 6/14 live checks use the real key from `.env`.
+- If a task's design is ambiguous, prefer the DESIGN.md reference intent and the SPEC demo (§8) as the source of truth.
+- Do not touch `~/Desktop/cell-sandbox` (a sibling project under separate active development).
+```

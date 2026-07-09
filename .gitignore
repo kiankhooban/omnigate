@@ -1,0 +1,20 @@
+# secrets — NEVER commit
+.env
+.env.*
+*.key
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# node
+node_modules/
+dist/
+*.local
+# data (large, gitignored like cell-sandbox)
+data/raw/
+*.h5ad
+*.png
+!docs/**/*.png
+# scratch
+server/_run/
