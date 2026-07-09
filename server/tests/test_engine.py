@@ -61,12 +61,20 @@ plt.plot([0, 1])
 plt.savefig(OUT_PNG)
 ```"""
 
-# Syntactically valid but references an undefined name: a real NameError
-# at runtime inside the sandbox (sandbox.validate_code's ast.parse would
-# reject unparseable code before a subprocess is even spawned, so the
-# retry-scenario fault has to be a runtime failure, not a syntax error;
-# mirrors the prototype's truncated-response fault injection).
-BROKEN_RESPONSE = """```python
+# Truncated / unparseable code: exactly the prototype's signature fault
+# (a response cut off mid-statement -> real SyntaxError). sandbox.validate_code
+# calls ast.parse(), which raises a bare SyntaxError; analyze must catch it
+# and feed the traceback back into the self-debug loop, recovering on
+# attempt 2. This is the demo's core-proven path (docs/SPEC.md section 9).
+TRUNCATED_RESPONSE = """```python
+result = {
+```"""
+
+# Syntactically valid but references an undefined name: a real NameError at
+# runtime inside the sandbox (surfaces as SandboxExecutionError). Kept as a
+# second failure variant so the loop is proven to recover from BOTH the
+# parse-time and the run-time failure classes.
+RUNTIME_ERROR_RESPONSE = """```python
 result = this_name_does_not_exist
 plt.savefig(OUT_PNG)
 ```"""
@@ -199,8 +207,11 @@ def test_analyze_success_on_first_attempt(fixture_dataset):
 # --- analyze: (b) broken code then good code ----------------------------------
 
 
-def test_analyze_retries_after_run_error_then_succeeds(fixture_dataset):
-    client = FakeClient([BROKEN_RESPONSE, GOOD_RESPONSE])
+def test_analyze_recovers_from_truncated_code_syntax_error(fixture_dataset):
+    # Scenario (b), the demo's signature path: truncated code on attempt 1
+    # raises a real SyntaxError inside sandbox.validate_code; analyze catches
+    # it, feeds the traceback back, and recovers with good code on attempt 2.
+    client = FakeClient([TRUNCATED_RESPONSE, GOOD_RESPONSE])
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
 
     types = [e["type"] for e in events]
@@ -211,29 +222,51 @@ def test_analyze_retries_after_run_error_then_succeeds(fixture_dataset):
 
     run_error = next(e for e in events if e["type"] == "run_error")
     assert run_error["attempt"] == 1
-    assert run_error["traceback"]
+    # str(SyntaxError) is the message, not the class name; the unclosed-brace
+    # wording proves the traceback came from the parse-time path.
+    assert "never closed" in run_error["traceback"]
 
     run_retry = next(e for e in events if e["type"] == "run_retry")
     assert run_retry["attempt"] == 2
 
-    second_code_done = types.count("code_done")
-    assert second_code_done == 2
+    assert types.count("code_done") == 2
     assert events[4]["attempt"] == 2  # second code_done
+
+    result_event = next(e for e in events if e["type"] == "result")
+    assert result_event["result"]["n_obs"] == 30
 
     done_event = events[-1]
     assert done_event["attempts"] == 2
 
-    # The retry conversation must carry the assistant's broken response and
+    # The retry conversation must carry the assistant's truncated response and
     # a "fix this error" user turn, as the prototype's loop does.
     second_call_messages = client.messages.seen_messages[1]
     assert second_call_messages[0]["role"] == "user"
-    assert second_call_messages[1] == {"role": "assistant", "content": BROKEN_RESPONSE}
+    assert second_call_messages[1] == {"role": "assistant", "content": TRUNCATED_RESPONSE}
     assert second_call_messages[2]["role"] == "user"
     assert "raised this error" in second_call_messages[2]["content"]
 
 
+def test_analyze_recovers_from_runtime_error(fixture_dataset):
+    # Sibling of scenario (b): the other failure class. Syntactically valid
+    # code that raises NameError at run time surfaces as SandboxExecutionError,
+    # and the loop recovers the same way on attempt 2.
+    client = FakeClient([RUNTIME_ERROR_RESPONSE, GOOD_RESPONSE])
+    events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    assert types == [
+        "code_done", "run_start", "run_error", "run_retry",
+        "code_done", "run_start", "result", "figure", "done",
+    ]
+    run_error = next(e for e in events if e["type"] == "run_error")
+    assert run_error["attempt"] == 1
+    assert "NameError" in run_error["traceback"]
+    assert events[-1]["attempts"] == 2
+
+
 def test_analyze_exhausts_attempts_and_yields_failed(fixture_dataset):
-    client = FakeClient([BROKEN_RESPONSE])  # every attempt fails
+    client = FakeClient([TRUNCATED_RESPONSE])  # every attempt fails
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=2))
 
     types = [e["type"] for e in events]

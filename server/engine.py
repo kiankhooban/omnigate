@@ -129,7 +129,7 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
 
         try:
             out = sandbox.run_in_subprocess(code, dataset_path)
-        except (SandboxExecutionError, SandboxTimeoutError, UnsafeCodeError) as exc:
+        except (SandboxExecutionError, SandboxTimeoutError, UnsafeCodeError, SyntaxError) as exc:
             tb = str(exc)
             yield {"type": "run_error", "attempt": attempt, "traceback": tb}
 
