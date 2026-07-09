@@ -622,12 +622,17 @@ def test_interpret_prompt_is_grounded_in_question_and_result():
 
 
 def test_interpret_prompt_forbids_claims_beyond_result():
+    # Assert the actual forbidding clause from engine.interpret's prompt
+    # (not just loose "not"/"result" substrings, which would pass for almost
+    # any prompt), so this test fails if the real grounding language is ever
+    # weakened or removed.
     client = FakeClient(["stub"])
     interpret(client, "any question", {"n_obs": 30})
 
-    content = client.messages.seen_messages[0][0]["content"]
-    assert "not" in content.lower()
-    assert "result" in content.lower()
+    content = client.messages.seen_messages[0][0]["content"].lower()
+    assert "do not add claims" in content
+    assert "mechanisms, or biology" in content
+    assert "not directly supported by this result" in content
 
 
 def test_interpret_returns_model_text_passed_through():

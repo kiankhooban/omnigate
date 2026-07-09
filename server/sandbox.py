@@ -3,18 +3,36 @@ OmniGate sandbox: validate model-written Python code, then run it in an
 isolated subprocess.
 
 Layer 1 (validate_code): static AST allowlist that statically rejects
-unsafe code before it ever runs.
+unsafe import statements and bare denied names (os, eval, __import__, ...)
+before code ever runs. This layer does NOT by itself defeat builtins
+reflection: CPython execs a namespace with no explicit `__builtins__` key
+by injecting the full real builtins module, so code that reaches those
+builtins by another path (e.g. `globals()['__builtins__']`) can still call
+the real `__import__`/`open`/`eval` even though the AST never contains the
+literal names `os` or `__import__` as bare identifiers. DENIED_NAMES also
+blocks `getattr`/`globals`/`vars`, which closes the specific reflection
+path above, but that is defense in depth, not a proof that every possible
+reflection route is closed at the syntax level.
 
 Layer 2 (run_in_subprocess): the validated code is executed in a separate
 child process (a fresh interpreter, not a fork of this one) with a
-non-interactive matplotlib backend, best-effort POSIX resource limits, and
-a wall-clock timeout enforced by the parent.
+non-interactive matplotlib backend, best-effort POSIX resource limits, a
+wall-clock timeout enforced by the parent, AND (the actual backstop for
+reflection-based escapes) an explicit, reduced `__builtins__` for the
+model-code exec namespace: `__import__` is replaced with a guarded wrapper
+that enforces the same ALLOWED_IMPORT_ROOTS allowlist as validate_code, and
+open/eval/exec/compile/input are removed outright. Because the exec
+namespace is given its own `__builtins__` key, CPython does not fall back
+to injecting the real builtins module, so even code that reaches
+`globals()['__builtins__']` only gets the guarded/reduced set.
 
-This is demo-grade isolation, NOT production. AST allowlist + subprocess +
-rlimits + wall-clock timeout + Agg backend raises the bar against buggy or
-mildly adversarial model code, but a child process still shares the host
-kernel and filesystem. True isolation for untrusted code is a container
-(gVisor, Firecracker, etc), which is the production path, not this.
+This is demo-grade isolation, NOT production. AST allowlist + guarded
+import + reduced builtins + subprocess + rlimits + wall-clock timeout + Agg
+backend raises the bar against buggy or mildly adversarial model code, but
+a child process still shares the host kernel and filesystem, and a native-
+extension bug (e.g. in numpy/scanpy's C code) is out of scope for either
+layer. True isolation for untrusted code is a container (gVisor,
+Firecracker, etc), which is the production path, not this.
 """
 
 import ast
@@ -61,6 +79,9 @@ DENIED_NAMES = {
     "exec",
     "compile",
     "__import__",
+    "getattr",
+    "globals",
+    "vars",
 }
 
 
@@ -138,7 +159,17 @@ def _set_child_limits() -> None:
 _HARNESS_SOURCE = '''"""
 Isolated child-process runner for one model-written Scanpy snippet. Written
 and launched by sandbox.run_in_subprocess(); not meant to be run directly.
+
+The model code below is exec'd with an explicit, reduced __builtins__
+(see _model_code_builtins): __import__ is replaced with a guarded wrapper
+that enforces ALLOWED_IMPORT_ROOTS (the same allowlist sandbox.validate_code
+checks statically), and open/eval/exec/compile/input are removed. This is
+the runtime backstop against builtins reflection (e.g.
+globals()["__builtins__"]): because the exec namespace already carries a
+__builtins__ key, CPython does not inject the real, unrestricted builtins
+module in its place.
 """
+import builtins as _builtins_module
 import contextlib
 import io
 import json
@@ -152,6 +183,36 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scanpy as sc
+
+# Filled in by sandbox.run_in_subprocess() via a literal string substitution
+# of the exact ALLOWED_IMPORT_ROOTS set defined in sandbox.py, so this
+# harness and validate_code always share one allowlist.
+ALLOWED_IMPORT_ROOTS = __ALLOWED_IMPORT_ROOTS_PLACEHOLDER__
+
+_real_import = _builtins_module.__import__
+
+_FORBIDDEN_BUILTINS = ("open", "eval", "exec", "compile", "input", "execfile", "reload")
+
+
+def _guarded_import(name, *args, **kwargs):
+    root = name.split(".")[0]
+    if root not in ALLOWED_IMPORT_ROOTS:
+        raise ImportError("import of '%s' is not allowed in the sandbox" % name)
+    return _real_import(name, *args, **kwargs)
+
+
+def _model_code_builtins():
+    """A copy (never the live builtins module __dict__) of the child's
+    builtins, with __import__ swapped for the guarded wrapper above and the
+    dangerous file/eval-family builtins removed outright. Model analysis
+    code never needs open/eval/exec/compile/input; legitimate `import numpy
+    as np` / `from sklearn.decomposition import PCA` style imports still
+    work through _guarded_import."""
+    base = dict(vars(_builtins_module))
+    base["__import__"] = _guarded_import
+    for name in _FORBIDDEN_BUILTINS:
+        base.pop(name, None)
+    return base
 
 
 def sanitize(o):
@@ -182,8 +243,13 @@ def main():
     buf = io.StringIO()
     try:
         adata = sc.read_h5ad(dataset_path)
+        # Explicit __builtins__ key: CPython only injects the real,
+        # unrestricted builtins module when the exec globals dict has no
+        # __builtins__ key at all. Providing our own guarded/reduced one
+        # here is what stops globals()["__builtins__"] reflection from
+        # reaching the real __import__/open/eval/exec/compile.
         ns = {"adata": adata, "sc": sc, "np": np, "pd": pd, "plt": plt,
-              "OUT_PNG": out_png}
+              "OUT_PNG": out_png, "__builtins__": _model_code_builtins()}
         with contextlib.redirect_stdout(buf):
             exec(compile(code, "<model_code>", "exec"), ns)
         if "result" not in ns:
@@ -233,8 +299,14 @@ def run_in_subprocess(code: str, dataset_path: str, timeout: int = 45) -> dict:
 
         with open(code_path, "w") as f:
             f.write(code)
+        # Single source of truth: substitute the literal ALLOWED_IMPORT_ROOTS
+        # set defined above into the harness source, so the child's guarded
+        # import always enforces exactly the allowlist validate_code checks.
+        harness_source = _HARNESS_SOURCE.replace(
+            "__ALLOWED_IMPORT_ROOTS_PLACEHOLDER__", repr(ALLOWED_IMPORT_ROOTS)
+        )
         with open(harness_path, "w") as f:
-            f.write(_HARNESS_SOURCE)
+            f.write(harness_source)
 
         preexec = _set_child_limits if os.name == "posix" else None
 

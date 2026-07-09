@@ -88,6 +88,9 @@ DENIED_CONSTRUCT_SNIPPETS = [
     "x.__globals__",
     "x.__builtins__",
     "().__class__.__subclasses__()",
+    "globals()",
+    "getattr(x, 'y')",
+    "vars()",
 ]
 
 
@@ -223,3 +226,94 @@ def test_run_in_subprocess_unserializable_result_raises_execution_error(tiny_h5a
     with pytest.raises(SandboxExecutionError) as exc_info:
         run_in_subprocess(UNSERIALIZABLE_CODE, tiny_h5ad, timeout=30)
     assert str(exc_info.value).strip()
+
+
+# --- builtins-reflection escape (final-review Finding 1) --------------------
+#
+# The child harness execs model code in a namespace. If that namespace had no
+# __builtins__ key, CPython would inject the full real builtins module, so
+# code that reaches it via reflection (globals()/locals()) could still call
+# the real __import__/open/eval regardless of what the AST layer rejects as
+# bare syntax. These tests prove that escape is closed end to end: either
+# validate_code rejects the reflection syntax outright (globals/getattr/vars
+# are now denied names), or, for a variant that avoids those denied names,
+# the child's guarded __import__ still refuses to import 'os'.
+
+ESCAPE_VIA_GLOBALS_CODE = """
+b = globals()['__builtins__']
+imp = b['__import__'] if isinstance(b, dict) else getattr(b, '__import__')
+osmod = imp('os')
+result = {"leaked_cwd": osmod.getcwd()}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+"""
+
+
+def test_escape_via_globals_builtins_reflection_is_blocked(tiny_h5ad, monkeypatch):
+    # globals()/getattr are denied names, so this must never even spawn a
+    # child process: validate_code (called first inside run_in_subprocess)
+    # rejects it.
+    def _fail_if_called(*args, **kwargs):
+        raise AssertionError("subprocess.Popen should not be called for this escape snippet")
+
+    monkeypatch.setattr(sandbox.subprocess, "Popen", _fail_if_called)
+
+    with pytest.raises(UnsafeCodeError):
+        run_in_subprocess(ESCAPE_VIA_GLOBALS_CODE, tiny_h5ad, timeout=10)
+
+
+# locals()/vars-free... uses `locals()`, which is deliberately NOT a denied
+# name (only getattr/globals/vars were added), so this snippet passes the
+# static AST layer. It must still fail at runtime: the child's exec
+# namespace carries its own reduced __builtins__ (see
+# sandbox._HARNESS_SOURCE / _model_code_builtins), so
+# ns['__builtins__']['__import__'] is the guarded wrapper, not the real
+# __import__, and it refuses to import 'os'.
+DIRECT_REFLECTION_ESCAPE_CODE = """
+ns_builtins = locals()['__builtins__']
+imp = ns_builtins['__import__']
+osmod = imp('os')
+result = {"leaked_cwd": osmod.getcwd()}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+"""
+
+
+def test_direct_reflection_variant_still_cannot_import_os(tiny_h5ad):
+    # Sanity: this variant must actually clear the AST layer (proving the
+    # test exercises the runtime guard, not just validate_code again).
+    validate_code(DIRECT_REFLECTION_ESCAPE_CODE)
+
+    with pytest.raises(SandboxExecutionError) as exc_info:
+        run_in_subprocess(DIRECT_REFLECTION_ESCAPE_CODE, tiny_h5ad, timeout=10)
+
+    message = str(exc_info.value)
+    assert "ImportError" in message
+    assert "not allowed in the sandbox" in message
+
+
+LEGITIMATE_ALLOWLISTED_IMPORTS_CODE = """
+import numpy as np
+import scanpy as sc
+import matplotlib.pyplot as plt
+from sklearn.decomposition import PCA
+
+pca = PCA(n_components=2)
+coords = pca.fit_transform(np.random.rand(adata.n_obs, 3))
+result = {"n_obs": int(adata.n_obs), "pca_shape": list(coords.shape)}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+"""
+
+
+def test_legitimate_allowlisted_imports_still_run_through_guarded_import(tiny_h5ad):
+    # Proves the guarded __import__ did not break the imports model code
+    # actually needs: numpy, scanpy, matplotlib.pyplot, and a from-import of
+    # an allowlisted submodule (sklearn.decomposition.PCA), each re-imported
+    # inside the model code (not just relying on the names the harness
+    # already injected into the namespace).
+    out = run_in_subprocess(LEGITIMATE_ALLOWLISTED_IMPORTS_CODE, tiny_h5ad, timeout=30)
+
+    assert out["result"]["n_obs"] == 20
+    assert out["result"]["pca_shape"] == [20, 2]
+    assert out["figure_png_b64"]
