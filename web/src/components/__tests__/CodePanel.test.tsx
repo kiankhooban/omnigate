@@ -156,4 +156,74 @@ describe('CodePanel', () => {
     const { container } = render(<CodePanel />)
     expect(container.querySelector('.cursor-blink')).not.toBeInTheDocument()
   })
+
+  it('under reduced motion, does not reveal the partial code while streaming_code (shows the placeholder instead)', () => {
+    stubMatchMedia(true)
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'import scanpy' })
+    render(<CodePanel />)
+
+    expect(screen.queryByText('import')).not.toBeInTheDocument()
+    expect(screen.queryByText('scanpy')).not.toBeInTheDocument()
+    expect(screen.getByText('waiting for the first token...')).toBeInTheDocument()
+  })
+
+  it('under reduced motion, still does not reveal the code as more code_delta text arrives while streaming_code', () => {
+    stubMatchMedia(true)
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'import scanpy' })
+    const { rerender } = render(<CodePanel />)
+
+    useOmni.getState().handleEvent({ type: 'code_delta', text: ' as sc' })
+    rerender(<CodePanel />)
+
+    expect(screen.queryByText('sc')).not.toBeInTheDocument()
+    expect(screen.getByText('waiting for the first token...')).toBeInTheDocument()
+  })
+
+  it('under reduced motion, shows the full code at once once the phase settles past streaming_code', () => {
+    stubMatchMedia(true)
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'import scanpy as sc' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+
+    render(<CodePanel />)
+
+    expect(screen.getByText('import')).toBeInTheDocument()
+    expect(screen.getByText('scanpy')).toBeInTheDocument()
+    expect(screen.queryByText('waiting for the first token...')).not.toBeInTheDocument()
+  })
+
+  it('motion-tolerant path is unchanged: code still types in live when reducedMotion is false', () => {
+    stubMatchMedia(false)
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'import scanpy' })
+    const { rerender } = render(<CodePanel />)
+    expect(screen.getByText('import')).toBeInTheDocument()
+
+    useOmni.getState().handleEvent({ type: 'code_delta', text: ' as sc' })
+    rerender(<CodePanel />)
+
+    expect(screen.getByText('sc')).toBeInTheDocument()
+  })
+
+  it('once a retry resolves to done, shows a calm past-tense "recovered after 1 error" note instead of the present-progressive banner', () => {
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'bad code' })
+    useOmni.getState().handleEvent({ type: 'code_done', attempt: 1, code: 'bad code' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+    useOmni
+      .getState()
+      .handleEvent({ type: 'run_error', attempt: 1, traceback: 'NameError: x is not defined' })
+    useOmni.getState().handleEvent({ type: 'run_retry', attempt: 2 })
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'good = 1' })
+    useOmni.getState().handleEvent({ type: 'code_done', attempt: 2, code: 'good = 1' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 2 })
+    useOmni.getState().handleEvent({ type: 'done', attempts: 2 })
+
+    render(<CodePanel />)
+
+    expect(screen.getByTestId('run-status')).toHaveTextContent('done (attempt 2).')
+    expect(screen.queryByText(/caught an error, fixing it\.\.\./)).not.toBeInTheDocument()
+    expect(screen.getByText('recovered after 1 error.')).toBeInTheDocument()
+
+    // The traceback stays collapsible/available after resolution.
+    fireEvent.click(screen.getByRole('button', { name: /show traceback/i }))
+    expect(screen.getByText('NameError: x is not defined')).toBeInTheDocument()
+  })
 })

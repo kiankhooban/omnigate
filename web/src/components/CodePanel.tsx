@@ -45,9 +45,16 @@ function statusText(phase: Phase, attempts: number): string {
  * change, which *is* the typing illusion; no extra JS-driven reveal is
  * layered on top). Shown by default, collapsible. A calm run-status line
  * sits in the header; on a retry, a separate banner carries the
- * self-correction beat with a collapsible traceback and the attempt count.
- * Gated per the brief: only phase === 'failed' shows a failure reason, even
- * though `error` is also non-null mid-retry.
+ * self-correction beat with a collapsible traceback and the attempt count,
+ * switching to a calm past-tense note once the run is done. Gated per the
+ * brief: only phase === 'failed' shows a failure reason, even though
+ * `error` is also non-null mid-retry.
+ *
+ * Under prefers-reduced-motion, the code body does not reveal token by
+ * token either: while phase === 'streaming_code' the display code is held
+ * back (empty/placeholder) and the full code appears at once as soon as
+ * the phase moves past streaming (running/retrying/done/failed). The
+ * motion-tolerant path is unchanged and still shows `code` live.
  */
 function CodePanel() {
   const phase = useOmni((s) => s.phase)
@@ -60,14 +67,18 @@ function CodePanel() {
 
   if (phase === 'idle') return null
 
-  const lines = code.split('\n')
+  const displayCode = reducedMotion && phase === 'streaming_code' ? '' : code
+  const lines = displayCode.split('\n')
   const showCursor = phase === 'streaming_code' && !reducedMotion
   // The self-correction beat: a retry has happened (attempts > 1) and the
   // traceback that caused it is still on hand, and we haven't moved past a
   // terminal failure. Persists through the rest of the corrected attempt
   // (not just the instant 'retrying' phase) so the traceback stays
-  // reachable while the corrected code types in and runs.
-  const showRetryBanner = attempts > 1 && error !== null && phase !== 'failed'
+  // reachable while the corrected code types in and runs. Once the run
+  // settles at 'done', the copy below switches from present-progressive
+  // to past-tense so it does not read as still-in-progress next to "done".
+  const showRetryInfo = attempts > 1 && error !== null && phase !== 'failed'
+  const retryResolved = phase === 'done'
 
   return (
     <section
@@ -107,7 +118,7 @@ function CodePanel() {
         <div className={reducedMotion ? undefined : 'animate-enter'}>
           <pre className="overflow-x-auto px-5 py-4 font-mono text-[13px] leading-relaxed text-ink">
             <code>
-              {code.length === 0 ? (
+              {displayCode.length === 0 ? (
                 <span className="text-faint">waiting for the first token...</span>
               ) : (
                 lines.map((line, i) => (
@@ -133,16 +144,22 @@ function CodePanel() {
         </div>
       )}
 
-      {showRetryBanner && (
+      {showRetryInfo && (
         <div
           className={`border-t border-hairline bg-surface px-5 py-4 ${reducedMotion ? '' : 'animate-enter'}`}
         >
-          <p className="flex flex-wrap items-center gap-2 font-sans text-sm text-ink-strong">
-            caught an error, fixing it...
-            <span className="rounded-full border border-hairline px-2 py-0.5 font-mono text-[11px] text-muted">
-              attempt {attempts}
-            </span>
-          </p>
+          {retryResolved ? (
+            <p className="font-sans text-sm text-ink-strong">
+              recovered after {attempts - 1} error{attempts - 1 === 1 ? '' : 's'}.
+            </p>
+          ) : (
+            <p className="flex flex-wrap items-center gap-2 font-sans text-sm text-ink-strong">
+              caught an error, fixing it...
+              <span className="rounded-full border border-hairline px-2 py-0.5 font-mono text-[11px] text-muted">
+                attempt {attempts}
+              </span>
+            </p>
+          )}
           <button
             type="button"
             aria-expanded={tracebackOpen}
