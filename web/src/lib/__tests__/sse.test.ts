@@ -164,4 +164,51 @@ describe('analyze() SSE parsing', () => {
     expect(events).toEqual([{ type: 'code_delta', text: 'first' }])
     expect(onErrorCalled).toBe(false)
   })
+
+  it('abort() while a partial data: frame is buffered does not dispatch it or fire onError', async () => {
+    // The stream yields a truncated `data:` frame with NO trailing \n\n, then
+    // hangs until the test releases it. This reproduces a user re-submitting
+    // mid code_delta: abort() must not JSON.parse-fail the partial fragment
+    // and surface a spurious onError (which would force a 'failed' phase on
+    // a fresh run).
+    let releaseTail: () => void = () => {}
+    const tailGate = new Promise<void>((resolve) => {
+      releaseTail = resolve
+    })
+    const encoder = new TextEncoder()
+    const partial = 'data: {"type":"code_delta","text":"xxxx'
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(partial))
+        await tailGate
+        controller.close()
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(stream, { status: 200 })))
+
+    const events: AnalyzeEvent[] = []
+    let onErrorCalled = false
+    let onCloseCalled = false
+    const handle = analyze('papalexi', 'q', {
+      onEvent: (e) => events.push(e),
+      onError: () => {
+        onErrorCalled = true
+      },
+      onClose: () => {
+        onCloseCalled = true
+      },
+    })
+
+    // Let the partial frame be read into the buffer (no \n\n, so nothing
+    // should dispatch yet), then abort mid-frame.
+    await new Promise((r) => setTimeout(r, 0))
+    handle.abort()
+    releaseTail()
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(events).toEqual([])
+    expect(onErrorCalled).toBe(false)
+    expect(onCloseCalled).toBe(false)
+  })
 })

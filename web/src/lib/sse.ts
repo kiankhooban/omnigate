@@ -150,7 +150,12 @@ export function analyze(
       }
 
       // Flush a trailing frame that arrived without a final delimiter.
-      if (buffer.trim().length > 0) {
+      // Guarded on !aborted like onClose below: a caller-initiated abort
+      // can break the read loop while a `data:` frame is still incomplete
+      // in the buffer (no trailing \n\n yet), and dispatching that truncated
+      // fragment would JSON.parse-fail and fire onError, turning a clean
+      // silent abort into a spurious 'failed' phase.
+      if (buffer.trim().length > 0 && !controller.signal.aborted) {
         dispatchFrame(buffer, handlers)
       }
 
@@ -158,7 +163,12 @@ export function analyze(
         handlers.onClose?.()
       }
     } catch (err) {
+      // A caller-initiated abort must never surface as onError. Swallow both
+      // the aborted-signal case and a raw AbortError (some environments
+      // reject the pending read()/fetch with AbortError rather than leaving
+      // signal.aborted observable here).
       if (controller.signal.aborted) return
+      if (err instanceof DOMException && err.name === 'AbortError') return
       handlers.onError?.(err instanceof Error ? err : new Error(String(err)))
     }
   })()
