@@ -99,6 +99,11 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
               className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
             <span className="text-sm leading-tight">{d.label}</span>
+            {/* sr-only separator: visually the cell type sits on its own line
+                (flex-col), but the accessible name is the label's flattened
+                text content, so without a separator screen readers announce
+                "PapalexiTHP-1 monocytes" run together. */}
+            <span className="sr-only">, </span>
             <span className="font-sans text-[11px] uppercase tracking-[0.06em] text-faint">
               {d.cell_type}
             </span>

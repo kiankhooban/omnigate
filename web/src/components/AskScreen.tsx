@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import DatasetPicker from './DatasetPicker'
+import ExampleCard, { type CardTint } from './ExampleCard'
 
 function MagnifierIcon({ className }: { className?: string }) {
   return (
@@ -37,10 +38,67 @@ function ArrowIcon({ className }: { className?: string }) {
   )
 }
 
+interface ExampleQuestion {
+  id: string
+  tint: CardTint
+  label: string
+  question: string
+  annotation?: string
+  annotationClassName?: string
+  positionClassName: string
+}
+
 /**
- * The Ask screen: OmniGate's front door. Static for Task 9 -- the hero
- * question, command input, dataset picker, and CTA are all wired up, but
- * submitting does not call /api/analyze yet (that lands in Task 11).
+ * The 3-4 floating example-query cards (Task 10, Kinetic personality layer).
+ * Every question is real and answerable against the default papalexi
+ * (immune/CRISPR-perturbation) dataset. Positions are asymmetric around the
+ * input on large screens (`lg:absolute`, anchored to the AskScreen root's
+ * `relative` box via the parent's `lg:contents` wrapper) and fall back to a
+ * simple stacked flex list on small screens. Only two cards carry a
+ * handwritten annotation, keeping Caveat's second allowed use (see
+ * DESIGN.md) to the 1-2-per-screen cap.
+ */
+const EXAMPLE_QUESTIONS: ExampleQuestion[] = [
+  {
+    id: 'interferon',
+    tint: 'blue',
+    label: 'PERTURBATION',
+    question: 'Which knockout most reduces the interferon response?',
+    annotation: '← try this',
+    annotationClassName: '-top-6 right-2 -rotate-6',
+    positionClassName: 'lg:absolute lg:-left-6 lg:top-0 lg:w-56 lg:-rotate-3',
+  },
+  {
+    id: 'cluster',
+    tint: 'peach',
+    label: 'CLUSTERING',
+    question: 'Cluster the cells and find the odd population.',
+    positionClassName: 'lg:absolute lg:-right-8 lg:top-44 lg:w-52 lg:rotate-2',
+  },
+  {
+    id: 'stat2',
+    tint: 'green',
+    label: 'DIFF EXPRESSION',
+    question: 'Which genes separate STAT2 knockout from control?',
+    positionClassName: 'lg:absolute lg:-left-8 lg:bottom-4 lg:w-56 lg:rotate-2',
+  },
+  {
+    id: 'markers',
+    tint: 'purple',
+    label: 'MARKER GENES',
+    question: 'Show the top marker genes per cluster.',
+    annotation: 'your data, answered',
+    annotationClassName: '-bottom-6 left-3 -rotate-3',
+    positionClassName: 'lg:absolute lg:-right-6 lg:bottom-16 lg:w-52 lg:-rotate-2',
+  },
+]
+
+/**
+ * The Ask screen: OmniGate's front door. The hero question, command input,
+ * dataset picker, and CTA were wired up in Task 9; submitting still does not
+ * call /api/analyze (that lands in Task 11). Task 10 adds the floating
+ * example cards -- clicking one lifts its question up into the input via
+ * setQuery, since AskScreen owns that state.
  */
 function AskScreen() {
   const [query, setQuery] = useState('')
@@ -50,42 +108,105 @@ function AskScreen() {
   const canRun = query.trim().length > 0
 
   return (
-    <div className="flex w-full flex-col items-center gap-10 px-6 py-20 text-center">
-      <h1 className="max-w-2xl animate-enter text-balance font-marker text-[clamp(2.75rem,7vw,4.5rem)] leading-[1.05] text-ink-strong">
-        what do you want to know?
-      </h1>
+    <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-6 py-20 text-center">
+      {/* Texture: soft glow blobs, low opacity, heavily blurred, behind
+          everything. Blue per DESIGN.md's texture section (pastel tints stay
+          reserved for the cards themselves). */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-24 top-6 h-72 w-72 rounded-full opacity-[0.14] blur-[100px]"
+        style={{ background: 'radial-gradient(circle, var(--accent-blue) 0%, transparent 70%)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-20 bottom-0 h-80 w-80 rounded-full opacity-[0.12] blur-[110px]"
+        style={{ background: 'radial-gradient(circle, var(--accent-blue) 0%, transparent 70%)' }}
+      />
 
-      <form
-        className="flex w-full max-w-2xl flex-col items-center gap-6 animate-enter"
-        style={{ animationDelay: '80ms' }}
-        onSubmit={(e) => e.preventDefault()}
+      {/* Optional dotted sine-wave connectors (DESIGN.md "Texture & depth"),
+          echoing IWC -- quiet, hairline, --faint, decorative only. */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 hidden h-full w-full opacity-40 lg:block"
       >
-        <label htmlFor={inputId} className="sr-only">
-          Your question about the data
-        </label>
-        <div className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink">
-          <MagnifierIcon className="h-5 w-5 shrink-0 text-faint" />
-          <input
-            id={inputId}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. which knockout kills the interferon response?"
-            className="w-full bg-transparent font-sans text-base text-ink placeholder:text-faint focus:outline-none"
-          />
-        </div>
+        <path
+          d="M 8 16 Q 25 6, 40 20 T 70 26 Q 85 30, 92 22"
+          fill="none"
+          stroke="var(--faint)"
+          strokeWidth="0.3"
+          strokeDasharray="1.1 2.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 10 84 Q 28 94, 45 80 T 90 74"
+          fill="none"
+          stroke="var(--faint)"
+          strokeWidth="0.3"
+          strokeDasharray="1.1 2.6"
+          strokeLinecap="round"
+        />
+      </svg>
 
-        <DatasetPicker value={datasetId} onChange={setDatasetId} />
+      <div className="relative z-10 flex w-full max-w-2xl flex-col items-center gap-10">
+        <h1 className="max-w-2xl animate-enter text-balance font-marker text-[clamp(2.75rem,7vw,4.5rem)] leading-[1.05] text-ink-strong">
+          what do you want to know?
+        </h1>
 
-        <button
-          type="submit"
-          disabled={!canRun}
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-cta px-7 py-3.5 font-sans text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+        <form
+          className="flex w-full max-w-2xl flex-col items-center gap-6 animate-enter"
+          style={{ animationDelay: '80ms' }}
+          onSubmit={(e) => e.preventDefault()}
         >
-          Run analysis
-          <ArrowIcon className="h-4 w-4" />
-        </button>
-      </form>
+          <label htmlFor={inputId} className="sr-only">
+            Your question about the data
+          </label>
+          <div className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink">
+            <MagnifierIcon className="h-5 w-5 shrink-0 text-faint" />
+            <input
+              id={inputId}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="e.g. which knockout kills the interferon response?"
+              className="w-full bg-transparent font-sans text-base text-ink placeholder:text-faint focus:outline-none"
+            />
+          </div>
+
+          <DatasetPicker value={datasetId} onChange={setDatasetId} />
+
+          <button
+            type="submit"
+            disabled={!canRun}
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-cta px-7 py-3.5 font-sans text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Run analysis
+            <ArrowIcon className="h-4 w-4" />
+          </button>
+        </form>
+      </div>
+
+      {/* Floating example cards: stacked flex list on small screens,
+          asymmetric absolute positioning (relative to this root) on lg+.
+          `lg:contents` drops this wrapper from the box tree at lg so each
+          card's `lg:absolute` positions against the AskScreen root instead
+          of this inner div. */}
+      <div className="mt-12 flex w-full max-w-sm flex-col gap-4 lg:contents">
+        {EXAMPLE_QUESTIONS.map((ex, i) => (
+          <ExampleCard
+            key={ex.id}
+            tint={ex.tint}
+            label={ex.label}
+            question={ex.question}
+            annotation={ex.annotation}
+            annotationClassName={ex.annotationClassName}
+            onSelect={setQuery}
+            className={`animate-card-enter w-full ${ex.positionClassName}`}
+            style={{ animationDelay: `${160 + i * 50}ms` }}
+          />
+        ))}
+      </div>
     </div>
   )
 }

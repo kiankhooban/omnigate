@@ -46,7 +46,31 @@
   }
 }
 .animate-enter {
-  animation: enter 500ms var(--ease-out) both;
+  animation: enter 220ms var(--ease-out) both;
+}
+
+/* Example-card entrance: same enter keyframe, kept as its own class so card
+   stagger delays (set inline per-card) read clearly at the call site. */
+.animate-card-enter {
+  animation: enter 220ms var(--ease-out) both;
+}
+
+/* Example-card idle drift: very subtle, infinite, translateY-only so it
+   never collides with the scale/opacity entrance animation on the parent
+   element. Under prefers-reduced-motion below, animation-duration collapses
+   to ~0 and iteration-count to 1, so this settles back to translateY(0)
+   almost instantly -- no visible drift. */
+@keyframes card-drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.animate-card-drift {
+  animation: card-drift 6s var(--ease-in-out) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
