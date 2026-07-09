@@ -1,11 +1,31 @@
 """
-Static AST validation for model-written Python code. This is the first
-layer of the OmniGate sandbox: it statically rejects unsafe code before
-it ever runs. It does not execute anything and is not a real security
-boundary on its own (subprocess isolation is a separate layer).
+OmniGate sandbox: validate model-written Python code, then run it in an
+isolated subprocess.
+
+Layer 1 (validate_code): static AST allowlist that statically rejects
+unsafe code before it ever runs.
+
+Layer 2 (run_in_subprocess): the validated code is executed in a separate
+child process (a fresh interpreter, not a fork of this one) with a
+non-interactive matplotlib backend, best-effort POSIX resource limits, and
+a wall-clock timeout enforced by the parent.
+
+This is demo-grade isolation, NOT production. AST allowlist + subprocess +
+rlimits + wall-clock timeout + Agg backend raises the bar against buggy or
+mildly adversarial model code, but a child process still shares the host
+kernel and filesystem. True isolation for untrusted code is a container
+(gVisor, Firecracker, etc), which is the production path, not this.
 """
 
 import ast
+import base64
+import json
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
 
 ALLOWED_IMPORT_ROOTS = {
     "scanpy",
@@ -77,3 +97,175 @@ def validate_code(code: str) -> None:
             # positives (e.g. re.compile, DataFrame.eval).
             if _is_dunder(node.attr):
                 raise UnsafeCodeError(f"attribute access '{node.attr}' is not allowed")
+
+
+# --- run_in_subprocess: isolated executor ----------------------------------
+
+CPU_LIMIT_SECONDS = 30
+MEM_LIMIT_BYTES = 4 * 1024 * 1024 * 1024  # ~4GB
+TERMINATE_GRACE_SECONDS = 3
+
+
+class SandboxTimeoutError(Exception):
+    """Child process did not finish within the wall-clock timeout."""
+
+
+class SandboxExecutionError(Exception):
+    """Child process exited with an error; message carries its traceback
+    text so it can be fed back into the self-debug loop."""
+
+
+def _set_child_limits() -> None:
+    """preexec_fn: applied in the child right after fork(), before exec().
+    POSIX only. Each limit is wrapped independently because a platform (e.g.
+    macOS, this dev machine) can reject a given limit with ValueError/OSError
+    without that being fatal: the wall-clock timeout in the parent is the
+    primary enforcement, these rlimits are a secondary guard."""
+    try:
+        resource.setrlimit(resource.RLIMIT_CPU, (CPU_LIMIT_SECONDS, CPU_LIMIT_SECONDS))
+    except (ValueError, OSError):
+        pass
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (MEM_LIMIT_BYTES, MEM_LIMIT_BYTES))
+    except (ValueError, OSError):
+        pass
+
+
+# Runner harness written into the per-request temp dir and launched with
+# sys.executable so it shares this server's venv/packages. Talks back to the
+# parent via a JSON results file (not stdout: scanpy/matplotlib can print
+# warnings to stdout, which would corrupt a stdout-JSON channel).
+_HARNESS_SOURCE = '''"""
+Isolated child-process runner for one model-written Scanpy snippet. Written
+and launched by sandbox.run_in_subprocess(); not meant to be run directly.
+"""
+import contextlib
+import io
+import json
+import os
+import sys
+import traceback
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import scanpy as sc
+
+
+def sanitize(o):
+    if isinstance(o, dict):
+        return {str(k): sanitize(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [sanitize(v) for v in o]
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return float(o)
+    if isinstance(o, np.ndarray):
+        return sanitize(o.tolist())
+    return o
+
+
+def main():
+    dataset_path, out_png, code_path, results_path = sys.argv[1:5]
+
+    with open(code_path) as f:
+        code = f.read()
+
+    buf = io.StringIO()
+    try:
+        adata = sc.read_h5ad(dataset_path)
+        ns = {"adata": adata, "sc": sc, "np": np, "pd": pd, "plt": plt,
+              "OUT_PNG": out_png}
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, "<model_code>", "exec"), ns)
+        if "result" not in ns:
+            raise ValueError("code ran but did not define `result`")
+        if not os.path.exists(out_png):
+            raise ValueError("code ran but did not save a figure to OUT_PNG")
+        payload = {"ok": True, "result": sanitize(ns["result"]),
+                   "stdout": buf.getvalue()}
+    except Exception:
+        payload = {"ok": False, "traceback": traceback.format_exc(),
+                   "stdout": buf.getvalue()}
+
+    with open(results_path, "w") as f:
+        json.dump(payload, f)
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+
+def run_in_subprocess(code: str, dataset_path: str, timeout: int = 45) -> dict:
+    """
+    Validate then run model-written Scanpy code in an isolated child
+    process. Returns {"result": dict, "figure_png_b64": str, "stdout": str}.
+
+    Raises UnsafeCodeError if validate_code rejects the code (no subprocess
+    is spawned in that case), SandboxTimeoutError if the child overruns the
+    wall-clock timeout, or SandboxExecutionError (carrying the child's
+    traceback text) if the child raised or did not honor the result/figure
+    contract.
+    """
+    validate_code(code)  # raises UnsafeCodeError; must run before any spawn
+
+    tmp_dir = tempfile.mkdtemp(prefix="omnigate_sandbox_")
+    try:
+        out_png = os.path.join(tmp_dir, "out.png")
+        code_path = os.path.join(tmp_dir, "model_code.py")
+        results_path = os.path.join(tmp_dir, "results.json")
+        harness_path = os.path.join(tmp_dir, "harness.py")
+
+        with open(code_path, "w") as f:
+            f.write(code)
+        with open(harness_path, "w") as f:
+            f.write(_HARNESS_SOURCE)
+
+        preexec = _set_child_limits if os.name == "posix" else None
+
+        proc = subprocess.Popen(
+            [sys.executable, harness_path, dataset_path, out_png, code_path, results_path],
+            cwd=tmp_dir,
+            preexec_fn=preexec,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            _, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.communicate(timeout=TERMINATE_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+            raise SandboxTimeoutError(
+                f"code did not finish within {timeout}s wall-clock timeout"
+            )
+
+        if not os.path.exists(results_path):
+            raise SandboxExecutionError(
+                "child process produced no results (exit code "
+                f"{proc.returncode}): {stderr.decode(errors='replace')}"
+            )
+
+        with open(results_path) as f:
+            payload = json.load(f)
+
+        if not payload.get("ok"):
+            raise SandboxExecutionError(payload.get("traceback", "unknown sandbox error"))
+
+        with open(out_png, "rb") as f:
+            png_bytes = f.read()
+
+        return {
+            "result": payload["result"],
+            "figure_png_b64": base64.b64encode(png_bytes).decode("ascii"),
+            "stdout": payload["stdout"],
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
