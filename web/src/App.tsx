@@ -1,7 +1,10 @@
+import AskScreen from './components/AskScreen'
+
 /**
- * Task 8 base shell: proves the design foundation (tokens, offline fonts,
- * grain + glow texture, the serif/tiny-sans "font contradiction"). No
- * routing, state, or API calls yet -- those land in Tasks 9-14.
+ * Task 9: the static Ask screen -- OmniGate's front door. Builds on the
+ * Task 8 base shell (tokens, offline fonts, grain + glow texture). Still
+ * no routing or /api/analyze call; the hero, input, dataset picker, and
+ * CTA are wired but submitting does nothing yet (Task 11).
  */
 function App() {
   return (
@@ -23,14 +26,12 @@ function App() {
       />
 
       <main className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col items-center justify-center px-6 text-center">
-        {/* Proof-of-typography block: tiny tracked sans label vs. big serif display.
-            This is the "font contradiction" DESIGN.md calls for. */}
-        <p className="mb-4 font-sans text-xs uppercase tracking-[0.06em] text-faint">
+        {/* Tiny tracked sans label vs. the marker-font hero below -- the
+            "font contradiction" DESIGN.md calls for. */}
+        <p className="mb-2 font-sans text-xs uppercase tracking-[0.06em] text-faint">
           OmniGate
         </p>
-        <h1 className="max-w-3xl text-balance font-display text-[clamp(2.5rem,6vw,4rem)] font-medium uppercase tracking-[0.02em] text-ink-strong">
-          Ask your data anything
-        </h1>
+        <AskScreen />
       </main>
     </div>
   )

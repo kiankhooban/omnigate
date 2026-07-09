@@ -32,6 +32,23 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
+/* Shared entrance: scale(0.96)+opacity:0 -> settled, one-shot (fill: both),
+   never scale(0). The reduced-motion rule above collapses the duration to
+   ~instant, so this snaps instead of tweening. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.animate-enter {
+  animation: enter 500ms var(--ease-out) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     scroll-behavior: auto;
