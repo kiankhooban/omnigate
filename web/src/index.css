@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Color (OKLCH) -- from docs/DESIGN.md "Color (OKLCH)". Light theme only. */
+  --bg: oklch(0.965 0.012 240); /* powder near-white page */
+  --surface: oklch(0.935 0.022 242); /* powder-blue cards/panels */
+  --surface-2: oklch(0.9 0.03 244); /* insets, chips */
+  --hairline: oklch(0.82 0.04 245); /* 1px borders */
+  --ink: oklch(0.33 0.12 264); /* primary navy text/brand */
+  --ink-strong: oklch(0.27 0.12 265); /* deepest navy: display headings, navy panels */
+  --muted: oklch(0.5 0.075 262); /* secondary navy-gray (>=4.5:1 on --bg) */
+  --faint: oklch(0.585 0.055 260); /* labels / large text only (>=3:1) */
+  --accent-blue: oklch(0.64 0.13 250); /* lighter-blue inline emphasis */
+
+  /* Data signal pair: cool baseline, warm change. Warm ONLY in data. */
+  --cool: oklch(0.52 0.115 258);
+  --warm: oklch(0.64 0.15 38);
+
+  /* Kinetic pastel card tints -- example cards only */
+  --card-blue: oklch(0.93 0.045 245);
+  --card-peach: oklch(0.925 0.045 60);
+  --card-green: oklch(0.93 0.05 150);
+  --card-purple: oklch(0.925 0.05 300);
+
+  --cta: oklch(0.18 0.01 260); /* near-black pill CTA */
+  --focus-ring: oklch(0.33 0.12 264 / 0.5);
+
+  /* Motion (emil craft; calm; 150-250ms) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: theme('fontFamily.sans');
+}
+
+/* Film grain: one fixed full-screen pointer-events-none overlay (SVG feTurbulence
+   tiled as a data-URI). Opacity is applied by the consumer (~0.03-0.05). */
+.grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
