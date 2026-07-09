@@ -296,6 +296,7 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     control_start  {"type"}                       -- negative control attempted
     control_result {"type", "result"}             -- control's result dict
     control_figure {"type", "png_b64"}            -- control's null-distribution figure
+    control_failed {"type", "reason"}             -- control could not be computed
     done       {"type", "attempts"}               -- terminal, success
     failed     {"type", "reason"}                 -- terminal, out of attempts
 
@@ -307,8 +308,11 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     looks like a group/condition comparison, analyze best-effort asks Claude
     to write and run a label-permutation negative control (see _run_control)
     designed to falsify that result, and reports its honest empirical
-    p-value via control_result/control_figure. The control_* events appear
-    ONLY when applicable AND the control succeeds; a skipped or failed
+    p-value via control_result/control_figure. When applicable, the two
+    outcomes always resolve control_start: on success
+    control_start -> control_result -> control_figure -> done; on failure
+    control_start -> control_failed -> done. When not applicable (no score
+    shift), NO control_* event is emitted at all. A skipped or failed
     control never fails the analysis and never fabricates a p-value.
     """
     adata = datasets.load(dataset_id)
@@ -363,6 +367,14 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
             if control_out is not None:
                 yield {"type": "control_result", "result": control_out["result"]}
                 yield {"type": "control_figure", "png_b64": control_out["figure_png_b64"]}
+            else:
+                # Control failed after its retries. Emit an explicit
+                # terminal-for-control event so a UI that enters its
+                # `controlling` phase on control_start always sees that phase
+                # resolve. Honest: a short reason string only, never a
+                # fabricated p-value or partial result.
+                yield {"type": "control_failed",
+                       "reason": "negative control could not be computed"}
 
         yield {"type": "done", "attempts": attempt}
         return

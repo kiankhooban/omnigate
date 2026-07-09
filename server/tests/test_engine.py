@@ -551,14 +551,21 @@ def test_analyze_skips_control_cleanly_when_control_snippet_keeps_failing(fixtur
     non_delta_types = [t for t in types if t != "code_delta"]
     # The analysis itself (result/figure/interpretation) must still succeed
     # and the run must still reach done: a failing control never fails the
-    # analysis. control_start is emitted (a control was attempted) but
+    # analysis. control_start is emitted (a control was attempted) and
+    # control_failed explicitly resolves the control phase, but
     # control_result/control_figure are not, since no attempt succeeded.
     assert non_delta_types == [
         "code_done", "run_start", "result", "figure", "interpretation",
-        "control_start", "done",
+        "control_start", "control_failed", "done",
     ]
     assert "control_result" not in types
     assert "control_figure" not in types
+
+    # control_failed carries only a short honest reason string, no p-value.
+    control_failed_event = next(e for e in events if e["type"] == "control_failed")
+    assert isinstance(control_failed_event["reason"], str)
+    assert control_failed_event["reason"]
+    assert "empirical_p" not in control_failed_event
 
     result_event = next(e for e in events if e["type"] == "result")
     assert result_event["result"]["difference"] == 0.4
