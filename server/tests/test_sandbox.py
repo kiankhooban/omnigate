@@ -84,6 +84,17 @@ def test_denied_constructs_raise(snippet):
         validate_code(snippet)
 
 
+ALLOWED_ATTR_CALL_SNIPPETS = [
+    'import re\np = re.compile(r"^MT-")',
+    'import pandas as pd\ndf = pd.DataFrame({"a": [1]})\ndf.eval("a + 1")',
+]
+
+
+@pytest.mark.parametrize("snippet", ALLOWED_ATTR_CALL_SNIPPETS)
+def test_allowed_attribute_calls_pass(snippet):
+    validate_code(snippet)
+
+
 def test_realistic_scanpy_snippet_passes():
     code = """
 import scanpy as sc

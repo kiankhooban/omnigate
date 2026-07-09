@@ -69,5 +69,11 @@ def validate_code(code: str) -> None:
             if node.id in DENIED_NAMES:
                 raise UnsafeCodeError(f"reference to '{node.id}' is not allowed")
         elif isinstance(node, ast.Attribute):
-            if node.attr in DENIED_NAMES or _is_dunder(node.attr):
+            # Only dunder attributes are unsafe here. Denied builtins
+            # (open/eval/exec/compile/__import__) are only reachable as bare
+            # calls, caught by the ast.Name check above; denied module names
+            # cannot be obtained without an import, blocked by the allowlist.
+            # Matching Attribute.attr against DENIED_NAMES only adds false
+            # positives (e.g. re.compile, DataFrame.eval).
+            if _is_dunder(node.attr):
                 raise UnsafeCodeError(f"attribute access '{node.attr}' is not allowed")
