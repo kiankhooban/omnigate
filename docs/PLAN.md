@@ -229,6 +229,34 @@ Full source files live in ~/Desktop/cell-sandbox/data/raw/ (read-only; cell-sand
 
 Moat note (from the cell-sandbox post-mortem, durable): numbers on screen come from a Python expression, never a model token; trust fields computed server-side; failures always visible; no silent fallback; no keyword "verified" routing; no model-emitted DE numbers. These are data adds only and must not reintroduce any of those.
 
+## Phase F — Refine loop (free-text conversational refinement)
+> Added 2026-07-09 after live testing: the tool was one-shot (new question or re-run only). A scientist works iteratively ("now on log dose", "only the top 20 genes", "split by cluster"). This turns OmniGate into a session where every turn is executed code. On-thesis: a refine still writes code that runs on real data (compute-not-generate), and the negative controls + honest failure fire per turn. It is FREE TEXT (type any refinement), not a fixed button.
+
+Design decisions (binding):
+- A conversation THREAD: prior turns stay visible; a persistent free-text input continues the session; "new question" resets the thread; the dataset is fixed for a session.
+- Each refine CONTINUES the analysis: the engine seeds code-gen with the prior turns (question + the code Claude wrote + the computed result) so the model writes NEW code building on the last, not a fresh start. Cap threaded history to a sane number of turns (e.g. last 3-4) to bound prompt size; log/note when older turns are dropped (no silent truncation, per the Moat note).
+- Each turn is a full analysis (own code_delta stream, own result/figure/interpretation, own negative control, own honest-failure path). No model-emitted numbers; all trust surfaces unchanged.
+
+### Task F1: Backend conversation threading (engine + endpoint)
+**Files:** modify server/engine.py, server/app.py; extend server/tests/test_engine.py, test_app.py.
+- [ ] Let `analyze` accept optional prior context (a list of prior turns: {question, code, result} or equivalent). When present, seed the code-gen `messages` with the prior turn(s) as context BEFORE the new instruction, so generate_code_stream builds on them. Keep the self-debug loop, controls, and honest failure per turn. Cap threaded turns (last N); if older turns are dropped, note it (do not silently truncate).
+- [ ] `/api/analyze` accepts an optional `history` field alongside {dataset_id, question}. Same SSE event contract (a refine is just another analyze run). Key stays server-side.
+- [ ] Tests (mocked, key-free): a refine request with prior context produces a new result whose code-gen prompt INCLUDES the prior question + prior code + prior result; a first-turn request (no history) behaves exactly as today; history cap drops oldest turns and is noted.
+- [ ] Verify green (no key). Commit + push.
+
+### Task F2: Frontend store + SSE for turns
+**Files:** modify web/src/state/useOmni.ts, web/src/lib/sse.ts (if needed).
+- [ ] Store holds a `turns` array (each turn = its own {question, code, result, figureB64, interpretation, control, phase, error}). A `refine(instruction)` action calls analyze with the accumulated history and appends a new in-progress turn, driving IT through the phases. `reset()`/new-question clears turns. Keep the single-run path working.
+- [ ] Tests: driving a first turn then a refine yields two turns with correct per-turn state; the history sent on the 2nd call includes the 1st turn; reset clears.
+- [ ] Verify green. Commit + push.
+
+### Task F3: Frontend thread UI + free-text refine input
+**Files:** modify web/src/components/ResultScreen.tsx; add a RefineInput/Thread component; frontend-design skill.
+- [ ] Render the session as a thread: each turn shows its question, the code panel (collapsible), figure, stats, interpretation, and control panel, stacked in editorial style. A persistent free-text refine input at the bottom ("refine this analysis, e.g. redo on log dose") submits a refine. Auto-scroll to the newest turn. Reduced-motion respected. Confirm the exact visual shape with the owner before finalizing.
+- [ ] Verify: a first question then a free-text refine (e.g. log-dose) renders two coherent turns; new-question resets; build + tests green; no console errors. Commit + push.
+
+Moat note (unchanged): numbers on screen come from a Python expression, never a model token; failures always visible; no silent fallback.
+
 ## Phase D — Deferred / optional (after Task 14; may be dropped)
 
 ### Task 15 (SHOULD, DEFERRED): `/api/upload` an `.h5ad`
