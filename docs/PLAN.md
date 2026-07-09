@@ -191,6 +191,44 @@ Verified facts (measured on papalexi_subset.h5ad; do NOT re-derive):
 - Do not touch `~/Desktop/cell-sandbox` (a sibling project under separate active development).
 - Per the 2026-07-08 handover directive: Task 7 is now the automatic negative control (engine); `/api/upload` is deferred to Phase D below. Build the frontend (Tasks 8-14) mode-aware per the Phase B note.
 
+## Phase E — Data adds (real datasets; pure data, NO cell-sandbox feature ideas)
+> Added 2026-07-09 after live testing + a cell-sandbox post-mortem. These are DATA-only adds. The cell-sandbox prediction/visual ideas are explicitly NOT imported here (see the Moat note at the bottom of this section). Files in data/raw/ are gitignored, so each add = copy/prep the file locally + update the datasets.py registry (committed) + a committed prep script for reproducibility.
+
+Sizes/limits that govern every add: the sandbox reloads the whole AnnData per run and enforces a 45s wall-clock timeout + ~4GB memory. The unifying safety rule (from cell-sandbox's QC, which was correct): CAP CELLS PER GROUP, keep all conditions, seed=42, so no dataset can time out or OOM. VERIFY, do not assume: before shipping any add, run a representative heavy question (cluster+DE) through run_in_subprocess and confirm it finishes under the timeout.
+
+Full source files live in ~/Desktop/cell-sandbox/data/raw/ (read-only; cell-sandbox is a dead project, copying data out is authorized). Measured contents (2026-07-09):
+- FULL papalexi: 8984 cells, 16826 genes, 11 CLEAN perturbations (control + IRF1, IFNGR1, IFNGR2, STAT2, IRF7, ATF2, ETV7, MARCH8, CAV1, PDL1), guides incl NTg5/NTg7. Clean, small, fast.
+- FULL sciplex: 24262 cells x 58347 genes, 5 drugs (Dex, Nutlin, SAHA, BMS, control), dose_value {0,0.1,0.5,1,5,10,50,100}. BIG: must cap cells.
+- FULL adamson: 5768 cells x 35635 genes, MESSY perturbation labels: plasmid suffixes (SPI1_pDS255...), a construct 62(mod)_pBA581, nan rows, '*' (likely control, UNVERIFIED), nperts in {0,1,2}. 7 real KDs after cleaning.
+
+### Task E1: Enrich papalexi to the full 11-perturbation file [APPROVED, do first]
+**Files:** copy full papalexi into data/raw/; add scripts/prep_data.py entry; modify server/datasets.py registry; extend server/tests/test_datasets.py.
+- [ ] Point the `papalexi` registry entry at the full file (control + 10 interferon KOs). No cleaning needed (labels already clean). Update the one-line description to reflect the richer perturbation set. n_cells/n_genes are read live, so they auto-update.
+- [ ] A committed prep script documenting provenance (source path/DOI, any copy step) so the dataset is reproducible without shipping the gitignored file.
+- [ ] Test: list_datasets shows papalexi with n_cells ~8984; schema_card contains the new perturbations (e.g. IFNGR2, IRF7, MARCH8). Keep the other 2 datasets' tests green.
+- [ ] Verify (no key): time a representative cluster+DE snippet through run_in_subprocess on the new file; confirm < 45s. Commit + push.
+
+### Task E2: Add sciplex full dose range, size-capped [APPROVED, do second]
+**Files:** scripts/prep_data.py (stratified subsample); data/raw/; server/datasets.py; test_datasets.py.
+- [ ] Prep script: load full sciplex, STRATIFIED subsample to ~6-8k cells keeping ALL 5 drugs and EVERY dose level (seed=42), save the capped file. Repoint the `sciplex2` registry entry; update description to note the real dose ladder (Dex, Nutlin, SAHA, BMS across doses 0.1-100).
+- [ ] Test: sciplex2 shows the capped n_cells and dose_value present; schema_card lists the drugs + dose range.
+- [ ] Verify: time a dose-response cluster/DE snippet through run_in_subprocess; confirm < 45s and no memory kill. Commit + push.
+
+### Task E3 (GATED): Fix adamson from the full file
+**Files:** scripts/prep_data.py (clean); data/raw/; datasets.py; test_datasets.py.
+- [ ] INTEGRITY GATE (do NOT guess): verify that '*' is the non-targeting control in the Adamson/scPerturb source docs BEFORE using it. If unverifiable, do NOT ship adamson, or label its control explicitly "unverified". This is the one add with a correctness (not just performance) risk: mislabeling the control = the exact wrong-and-authoritative failure that killed cell-sandbox.
+- [ ] Clean: strip `_pDSxxx` plasmid suffixes to gene symbols, drop `nan`, filter `nperts == 1`, drop/label the `62(mod)_pBA581` construct, map the verified control label to `control`. Yields 7 clean KDs + control.
+- [ ] Test + time a heavy question. Commit + push (only if the control is verified).
+
+### Task E4 (BIG, standalone; competes with Phase C for time): Gladstone CD4+ T-cell Perturb-seq
+> Organizer-provided (CZI Virtual Cell Models, Marson lab), MIT-licensed, single-cell (drop-in modality), with a real time axis (Rest/8h/48h). NOT part of Phase C. Highest effort of the data adds; pick this OR Phase C, not both, given the deadline.
+**Files:** scripts/prep_data.py (CZI download + subset); data/raw/; datasets.py; test_datasets.py.
+- [ ] Full set is ~22M cells: unusable whole. Use the CZI CLI to download a slice, pick a coherent subset (a handful of well-covered gene targets + non-targeting controls, 1-2 timepoints to enable the time axis), cap cells (seed=42), QC.
+- [ ] Teach datasets.py/schema_card its column names (guide assignment, stimulation condition). Ensure non-targeting guides are present so the DE-null control works.
+- [ ] Unknowns to validate FIRST (verify, do not assume): CZI CLI setup/auth, download size/time, per-gene cell coverage (avoid underpowered comparisons). Commit + push.
+
+Moat note (from the cell-sandbox post-mortem, durable): numbers on screen come from a Python expression, never a model token; trust fields computed server-side; failures always visible; no silent fallback; no keyword "verified" routing; no model-emitted DE numbers. These are data adds only and must not reintroduce any of those.
+
 ## Phase D — Deferred / optional (after Task 14; may be dropped)
 
 ### Task 15 (SHOULD, DEFERRED): `/api/upload` an `.h5ad`
