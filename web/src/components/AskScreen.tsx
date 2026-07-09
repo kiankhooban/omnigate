@@ -74,14 +74,21 @@ const EXAMPLE_QUESTIONS: ExampleQuestion[] = [
     tint: 'peach',
     label: 'CLUSTERING',
     question: 'Cluster the cells and find the odd population.',
-    positionClassName: 'lg:absolute lg:-right-8 lg:top-44 lg:w-52 lg:rotate-2',
+    // lg:-right-6 (not -8): the AskScreen root's containing block sits
+    // inside App's `main` px-6 (24px) page padding, so an absolute offset
+    // deeper than -6 (24px) pushes the card past the page's own padding
+    // edge -- clipped ~8px by App's `overflow-hidden` wrapper in the
+    // ~1024-1088px band, where the mx-auto margin around this max-w-5xl
+    // root is ~0. -6 matches the page padding exactly, same as the
+    // 'interferon'/'markers' cards below, so nothing overflows at 1024px+.
+    positionClassName: 'lg:absolute lg:-right-6 lg:top-44 lg:w-52 lg:rotate-2',
   },
   {
     id: 'stat2',
     tint: 'green',
     label: 'DIFF EXPRESSION',
     question: 'Which genes separate STAT2 knockout from control?',
-    positionClassName: 'lg:absolute lg:-left-8 lg:bottom-4 lg:w-56 lg:rotate-2',
+    positionClassName: 'lg:absolute lg:-left-6 lg:bottom-4 lg:w-56 lg:rotate-2',
   },
   {
     id: 'markers',
@@ -134,7 +141,16 @@ function AskScreen() {
       />
 
       {/* Optional dotted sine-wave connectors (DESIGN.md "Texture & depth"),
-          echoing IWC -- quiet, hairline, --faint, decorative only. */}
+          echoing IWC -- quiet, hairline, --faint, decorative only.
+          preserveAspectRatio="none" deliberately stretches the 100x100
+          viewBox non-uniformly to fill this wide-short box, but a plain
+          stroke-width is defined in the SAME user-space units as the path,
+          so that non-uniform x/y scale also stretched the stroke itself,
+          reading as an uneven hairline (thicker along one axis than the
+          other). vector-effect="non-scaling-stroke" fixes exactly that: it
+          renders the stroke at a constant screen-space width regardless of
+          any (including non-uniform) scaling from the viewBox transform, so
+          the dotted line reads as one even hairline weight end to end. */}
       <svg
         aria-hidden="true"
         viewBox="0 0 100 100"
@@ -145,7 +161,8 @@ function AskScreen() {
           d="M 8 16 Q 25 6, 40 20 T 70 26 Q 85 30, 92 22"
           fill="none"
           stroke="var(--faint)"
-          strokeWidth="0.3"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
           strokeDasharray="1.1 2.6"
           strokeLinecap="round"
         />
@@ -153,7 +170,8 @@ function AskScreen() {
           d="M 10 84 Q 28 94, 45 80 T 90 74"
           fill="none"
           stroke="var(--faint)"
-          strokeWidth="0.3"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
           strokeDasharray="1.1 2.6"
           strokeLinecap="round"
         />

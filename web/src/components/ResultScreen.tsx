@@ -5,8 +5,17 @@ import FigureView from './FigureView'
 import StatsReadout from './StatsReadout'
 import Interpretation from './Interpretation'
 import ControlPanel from './ControlPanel'
+import HonestFailureNotice from './HonestFailureNotice'
+import { isHonestFailure } from '../lib/honestFailure'
 
-function phaseHeadline(phase: Phase): string {
+/**
+ * `honestFailure` only changes the 'done' headline: a real execution crash
+ * (phase === 'failed', after retries are exhausted) always reads "could not
+ * finish" regardless of what `result` happens to contain, and mid-run
+ * phases stay the calm "working on it" regardless -- honesty about content
+ * only matters once there IS a finished, computed result to characterize.
+ */
+function phaseHeadline(phase: Phase, honestFailure: boolean): string {
   switch (phase) {
     case 'idle':
       return ''
@@ -16,7 +25,7 @@ function phaseHeadline(phase: Phase): string {
     case 'controlling':
       return 'working on it'
     case 'done':
-      return 'answered'
+      return honestFailure ? 'could not answer that' : 'answered'
     case 'failed':
       return 'could not finish'
   }
@@ -37,15 +46,31 @@ function phaseHeadline(phase: Phase): string {
  * rather than on `phase`, since `result`/`figureB64`/`interpretation` can
  * each arrive before the run as a whole reaches `done`.
  *
- * Controls (Task 13 brief): re-run and download are page-level; show/hide
- * code is intentionally NOT duplicated here since CodePanel already owns
- * that toggle, and figure download is intentionally NOT duplicated here
- * either since FigureView already carries its own download affordance
- * right next to the image it downloads (a page-level copy would be visual
- * clutter for the same one action). Re-run needs the store to remember the
- * last dataset/question (`store.datasetId`/`store.question`, added in Task
- * 13 alongside these components) since the SSE contract itself has no
- * "replay" event.
+ * Controls (Task 13 brief, plus Task 14's "back to Ask" addition): re-run
+ * and download are page-level; show/hide code is intentionally NOT
+ * duplicated here since CodePanel already owns that toggle, and figure
+ * download is intentionally NOT duplicated here either since FigureView
+ * already carries its own download affordance right next to the image it
+ * downloads (a page-level copy would be visual clutter for the same one
+ * action). Re-run needs the store to remember the last dataset/question
+ * (`store.datasetId`/`store.question`, added in Task 13 alongside these
+ * components) since the SSE contract itself has no "replay" event. "new
+ * question" is always available once a run has started (any non-idle
+ * phase) and just calls `store.reset()` -- App.tsx mounts AskScreen again
+ * once `phase` goes back to 'idle', so this is the only way back to the
+ * front door; it also cancels an in-flight stream (reset() aborts).
+ *
+ * Honest failure (Task 14; docs/SPEC.md section 7 and section 9 Test 2):
+ * the run reaching `done` does not by itself mean the question was
+ * answered -- the engine's compute-not-generate contract lets Claude report
+ * "cannot compute" INSIDE a successfully-executed `result` dict rather than
+ * failing the run. `isHonestFailure(result)` (lib/honestFailure.ts) detects
+ * that content-level case generically; when true, StatsReadout is swapped
+ * for HonestFailureNotice's calm "this dataset cannot answer that, here is
+ * why" explanation, and the header headline says "could not answer that"
+ * instead of "answered" -- both deliberately distinct from phase ===
+ * 'failed' ("could not finish"), which is the separate real-execution-
+ * crash-after-retries case CodePanel already renders on its own.
  *
  * Serious editorial system per DESIGN.md: navy/powder two-tone panels,
  * hairline frames, Newsreader display serif for the headline and the
@@ -61,9 +86,11 @@ function ResultScreen() {
   const datasetId = useOmni((s) => s.datasetId)
   const question = useOmni((s) => s.question)
   const run = useOmni((s) => s.run)
+  const reset = useOmni((s) => s.reset)
 
   if (phase === 'idle') return null
 
+  const honestFailure = isHonestFailure(result)
   const canRerun = (phase === 'done' || phase === 'failed') && datasetId !== null && question !== null
   const handleRerun = () => {
     if (datasetId !== null && question !== null) run(datasetId, question)
@@ -75,19 +102,29 @@ function ResultScreen() {
         <div className="flex flex-col gap-1">
           <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">OmniGate</p>
           <h1 className="font-display text-3xl text-ink-strong sm:text-4xl">
-            {phaseHeadline(phase)}
+            {phaseHeadline(phase, honestFailure)}
           </h1>
         </div>
 
-        {canRerun && (
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={handleRerun}
+            onClick={reset}
             className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
           >
-            re-run
+            new question
           </button>
-        )}
+
+          {canRerun && (
+            <button
+              type="button"
+              onClick={handleRerun}
+              className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
+            >
+              re-run
+            </button>
+          )}
+        </div>
       </header>
 
       {/* min-w-0 on every track/child below: without it, the code panel's
@@ -104,7 +141,7 @@ function ResultScreen() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-8">
-          {result && <StatsReadout result={result} />}
+          {result && (honestFailure ? <HonestFailureNotice result={result} /> : <StatsReadout result={result} />)}
 
           {interpretation && <Interpretation text={interpretation} />}
 

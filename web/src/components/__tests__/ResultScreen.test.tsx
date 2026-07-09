@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import ResultScreen from '../ResultScreen'
 import { useOmni } from '../../state/useOmni'
@@ -82,6 +82,78 @@ describe('ResultScreen', () => {
     render(<ResultScreen />)
 
     expect(screen.queryByRole('region', { name: 'Negative control' })).not.toBeInTheDocument()
+  })
+
+  it('renders the calm honest-failure notice (not StatsReadout) when a done result carries an error/note key -- distinct from both an ordinary success and a real crash', () => {
+    useOmni
+      .getState()
+      .handleEvent({ type: 'code_done', attempt: 1, code: 'plt.text(0.5, 0.5, "no dose metadata")' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+    useOmni.getState().handleEvent({
+      type: 'result',
+      result: { error: 'no dose metadata', note: 'cannot compute requested score' },
+    })
+    useOmni.getState().handleEvent({ type: 'figure', png_b64: 'fallback123' })
+    useOmni.getState().handleEvent({
+      type: 'interpretation',
+      text: 'This dataset lacks dose/timepoint metadata, so the requested comparison cannot be computed.',
+    })
+    useOmni.getState().handleEvent({ type: 'done', attempts: 1 })
+
+    render(<ResultScreen />)
+
+    // Headline distinguishes honest failure from both a normal success
+    // ("answered") and a real crash ("could not finish"). Level 1 since
+    // HonestFailureNotice and Interpretation each add their own h2 below.
+    const headline = screen.getByRole('heading', { level: 1 })
+    expect(headline).toHaveTextContent('could not answer that')
+    expect(headline).not.toHaveTextContent('could not finish')
+
+    // The calm notice is present; the generic stats table is NOT used for
+    // an honest-failure result.
+    expect(screen.getByRole('region', { name: 'Could not compute' })).toBeInTheDocument()
+    expect(screen.getByText('cannot compute requested score')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Computed stats' })).not.toBeInTheDocument()
+
+    // The labeled fallback figure and the code that ran are STILL shown --
+    // this is a done run, never a crash and never a fabricated result.
+    expect(screen.getByRole('img')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Generated code' })).toBeInTheDocument()
+    expect(screen.queryByText(/^failed:/)).not.toBeInTheDocument()
+  })
+
+  it('a real execution failure (phase failed) still reads "could not finish", never the honest-failure copy', () => {
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'x' })
+    useOmni.getState().handleEvent({ type: 'failed', reason: 'dataset not found' })
+    render(<ResultScreen />)
+    expect(screen.getByRole('heading')).toHaveTextContent('could not finish')
+    expect(screen.queryByRole('region', { name: 'Could not compute' })).not.toBeInTheDocument()
+  })
+
+  it('does not misfire the honest-failure UI for an ordinary result that merely has a "note" field (not an error)', () => {
+    useOmni.getState().handleEvent({ type: 'code_done', attempt: 1, code: 'x = 1' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+    useOmni
+      .getState()
+      .handleEvent({ type: 'result', result: { note: 'clustered', n_clusters: 5 } })
+    useOmni.getState().handleEvent({ type: 'figure', png_b64: 'abc' })
+    useOmni.getState().handleEvent({ type: 'done', attempts: 1 })
+
+    render(<ResultScreen />)
+
+    expect(screen.getByRole('heading')).toHaveTextContent('answered')
+    expect(screen.getByRole('region', { name: 'Computed stats' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Could not compute' })).not.toBeInTheDocument()
+  })
+
+  it('always shows a "new question" control once a run has started, which resets the store back to idle', () => {
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'x' })
+    render(<ResultScreen />)
+
+    const button = screen.getByRole('button', { name: 'new question' })
+    fireEvent.click(button)
+
+    expect(useOmni.getState().phase).toBe('idle')
   })
 
   it("shows a re-run control once the run has finished (datasetId/question known)", () => {
