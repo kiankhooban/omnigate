@@ -164,6 +164,26 @@ Verified constraints (measured 2026-07-08; do NOT re-derive or re-litigate):
 
 ---
 
+## Phase A2 — DE-gene-list negative control (engine; AFTER Task 14 live check, BEFORE Phase C)
+> Added by user directive 2026-07-09. A SECOND negative control, for DE-gene-list results (the Task 7 score-shift control only fires on score-shift results). Do this after Task 14's live check passes.
+
+**Files:** Modify `server/engine.py`; extend `server/tests/test_engine.py`.
+
+Rationale: `_has_score_shift` currently SKIPS the control on any result that returns a gene list, which is EXACTLY where false positives live (a DE gene list looks impressive whether or not it is real). This control measures the false-positive floor by running the identical DE between two things that are known to be the same.
+
+Verified facts (measured on papalexi_subset.h5ad; do NOT re-derive):
+- Known-null control: rerun the IDENTICAL DE on `guide_id` NTg5 vs NTg7 (both non-targeting guides, both `perturbation == "control"`), subsampled to matched n per group.
+- Measured at n=600/group: ~100 genes for the known-null (NTg5 vs NTg7), vs ~1,550 for IFNGR1 vs control. A random split of control cells returns 0. So the known-null number is the honest false-positive floor to report against the analysis's gene count.
+- Emit into the EXISTING `control_result {result}` + `control_figure {png_b64}` contract (plus `control_start` / `control_failed`). Do NOT add new event types; the frontend already renders control results generically (Task 13 amendment).
+- Honest failure when no known-null exists: `adamson_subset.h5ad` has NO control group at all, so the control cannot be computed there. Emit `control_failed {reason}` honestly, never a fabricated floor.
+
+- [ ] Extend the applicability logic so a DE-gene-list result (a result carrying a gene list / DE output) routes to THIS control instead of being skipped. Keep the Task 7 score-shift control for score-shift results. A result may match one control path or neither.
+- [ ] The DE-gene-list control (Claude writes it via `generate_code_stream`, runs via `run_in_subprocess`, reuse unchanged): rerun the SAME DE method the analysis used, but on NTg5 vs NTg7 (guide_id, both perturbation=="control"), subsampled to matched n (~600/group or the available min); return `result` with the known-null gene count, the observed analysis gene count for comparison, and n per group; save a figure (e.g. bar of observed vs known-null floor). Skip honestly (`control_failed`) when the dataset has no control group (adamson).
+- [ ] Tests (mocked, key-free, fixture data with a control group + two guide labels): a DE-gene-list result routes to this control and emits control_start -> control_result (carrying the known-null count and the comparison) -> control_figure -> done; a dataset/result with no known-null emits control_start -> control_failed -> done; a score-shift result still uses the Task 7 control. Never a fabricated floor.
+- [ ] Verify: `uv run pytest` green (no key). Commit.
+
+---
+
 ## Notes for the executor
 - Start at **Task 1**. The engine logic is proven in `reference/omnigate_prototype.py` — read it first; port `schema_card`, `CONTRACT`, `extract_code`, `sanitize`, the run/debug loop, and the honest-failure behavior. Your job is to harden the sandbox (Task 2-3) and wrap it in FastAPI + a UI.
 - Keep the backend key-free in tests (mock the Anthropic client). Only Task 6/14 live checks use the real key from `.env`.
