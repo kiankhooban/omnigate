@@ -36,7 +36,7 @@ DATASETS = {
         "cell_type": "A549 lung adenocarcinoma",
         "description": (
             "Drug screen (Dexamethasone, Nutlin, SAHA, BMS across the full "
-            "dose ladder 0.1-100, plus untreated control) in A549 lung "
+            "dose ladder 0 to 100 including each drug's vehicle, plus untreated control) in A549 lung "
             "adenocarcinoma cells."
         ),
     },
