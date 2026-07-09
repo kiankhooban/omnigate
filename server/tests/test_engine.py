@@ -152,6 +152,68 @@ plt.text(0.5, 0.5, "no dose metadata available", ha="center")
 plt.savefig(OUT_PNG)
 ```"""
 
+# A result that IS a group/condition comparison (matches _has_score_shift's
+# heuristic: >=2 numeric values, a key signaling score/diff), so analyze
+# should attempt a negative control after this one.
+GOOD_RESPONSE_SCORE_SHIFT = """```python
+result = {"control_score": 0.1, "IFNGR1_score": 0.5, "difference": 0.4}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+```"""
+
+# A result with no comparison to falsify (a single scalar, no score/diff
+# key): _has_score_shift must return False and analyze must skip the
+# control entirely.
+NO_SCORE_SHIFT_RESPONSE = """```python
+result = {"note": "clustered", "n_clusters": 5}
+plt.plot([0, 1])
+plt.savefig(OUT_PNG)
+```"""
+
+# A valid label-permutation control snippet against the fixture dataset's
+# "group" (a/b) and "score" columns: computes the observed mean difference,
+# permutes the group labels 200 times to build a null distribution of that
+# difference (without recomputing the score itself), and reports the exact
+# result-schema keys the control contract requires.
+CONTROL_RESPONSE = """```python
+score = adata.obs["score"].to_numpy()
+labels = adata.obs["group"].to_numpy()
+groups = np.unique(labels)
+observed = float(score[labels == groups[0]].mean() - score[labels == groups[1]].mean())
+
+n_perm = 200
+rng = np.random.default_rng(0)
+null_diffs = []
+for _ in range(n_perm):
+    perm_labels = rng.permutation(labels)
+    d = score[perm_labels == groups[0]].mean() - score[perm_labels == groups[1]].mean()
+    null_diffs.append(float(d))
+
+null_diffs = np.array(null_diffs)
+null_mean = float(null_diffs.mean())
+null_sd = float(null_diffs.std())
+empirical_p = float(np.mean(np.abs(null_diffs) >= abs(observed)))
+
+result = {
+    "observed": observed,
+    "null_mean": null_mean,
+    "null_sd": null_sd,
+    "empirical_p": empirical_p,
+    "n_perm": n_perm,
+}
+plt.hist(null_diffs, bins=20)
+plt.axvline(observed, color="red")
+plt.savefig(OUT_PNG)
+```"""
+
+# A control snippet that always raises a real NameError in the sandbox, so
+# every control retry attempt fails (used to test the control-fails-cleanly
+# path). Same failure shape as RUNTIME_ERROR_RESPONSE above.
+BROKEN_CONTROL_RESPONSE = """```python
+result = this_control_name_does_not_exist
+plt.savefig(OUT_PNG)
+```"""
+
 
 # --- fixture dataset ----------------------------------------------------------
 
@@ -403,6 +465,126 @@ def test_analyze_honest_failure_result_carries_error_and_note(fixture_dataset):
 
     assert events[-1]["type"] == "done"
     assert events[-1]["attempts"] == 1
+
+
+# --- analyze: (d) automatic negative control (Task 7) ------------------------
+
+
+def test_analyze_emits_control_events_after_successful_score_shift_result(fixture_dataset):
+    # Fake client responses are drawn in call order: stream() for the
+    # analysis code (attempt 1), create() for interpret(), then stream()
+    # again for the control snippet, since _has_score_shift(result) is True
+    # for GOOD_RESPONSE_SCORE_SHIFT's result.
+    client = FakeClient([
+        GOOD_RESPONSE_SCORE_SHIFT,
+        "This shows a difference between the control and IFNGR1 groups.",
+        CONTROL_RESPONSE,
+    ])
+    events = list(analyze(client, fixture_dataset, "is there a score shift?", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation",
+        "control_start", "control_result", "control_figure", "done",
+    ]
+
+    # control_* events land strictly after interpretation and before done.
+    interpretation_idx = types.index("interpretation")
+    control_start_idx = types.index("control_start")
+    control_result_idx = types.index("control_result")
+    control_figure_idx = types.index("control_figure")
+    done_idx = types.index("done")
+    assert control_start_idx == interpretation_idx + 1
+    assert control_result_idx == control_start_idx + 1
+    assert control_figure_idx == control_result_idx + 1
+    assert done_idx == len(types) - 1
+
+    control_result_event = next(e for e in events if e["type"] == "control_result")
+    assert control_result_event["result"]["n_perm"] == 200
+    assert "empirical_p" in control_result_event["result"]
+    assert "null_mean" in control_result_event["result"]
+    assert "null_sd" in control_result_event["result"]
+    assert "observed" in control_result_event["result"]
+
+    control_figure_event = next(e for e in events if e["type"] == "control_figure")
+    assert control_figure_event["png_b64"]
+
+    # The control's seed message must be grounded in the original question,
+    # the original analysis code, and the original result, not just a
+    # generic re-prompt.
+    control_call_messages = client.messages.seen_messages[2]
+    control_prompt = control_call_messages[0]["content"]
+    assert "is there a score shift?" in control_prompt
+    assert "control_score" in control_prompt  # original result's JSON
+    assert "OUT_PNG" in control_prompt  # original analysis code echoed back
+
+
+def test_analyze_skips_control_when_result_has_no_score_shift(fixture_dataset):
+    client = FakeClient([NO_SCORE_SHIFT_RESPONSE, "Found 5 clusters in the data."])
+    events = list(analyze(client, fixture_dataset, "cluster the cells", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation", "done",
+    ]
+    assert not any(t.startswith("control_") for t in types)
+    # No control code-gen call: only the analysis stream() call plus the
+    # interpret() create() call.
+    assert client.messages.calls == 2
+
+
+def test_analyze_skips_control_cleanly_when_control_snippet_keeps_failing(fixture_dataset):
+    # _has_score_shift is True (score-shift result), but the control snippet
+    # always raises a NameError, so every control retry attempt fails. The
+    # broken response is last in the list, so FakeMessages repeats it for
+    # every control retry attempt.
+    client = FakeClient([
+        GOOD_RESPONSE_SCORE_SHIFT,
+        "This shows a difference between the control and IFNGR1 groups.",
+        BROKEN_CONTROL_RESPONSE,
+    ])
+    events = list(analyze(client, fixture_dataset, "is there a score shift?", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    # The analysis itself (result/figure/interpretation) must still succeed
+    # and the run must still reach done: a failing control never fails the
+    # analysis. control_start is emitted (a control was attempted) but
+    # control_result/control_figure are not, since no attempt succeeded.
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation",
+        "control_start", "done",
+    ]
+    assert "control_result" not in types
+    assert "control_figure" not in types
+
+    result_event = next(e for e in events if e["type"] == "result")
+    assert result_event["result"]["difference"] == 0.4
+    done_event = events[-1]
+    assert done_event["type"] == "done"
+    assert done_event["attempts"] == 1  # the main analysis succeeded first try
+
+
+# --- _has_score_shift ----------------------------------------------------------
+
+
+def test_has_score_shift_true_for_group_comparison_dict():
+    assert engine._has_score_shift(
+        {"control_score": 0.1, "IFNGR1_score": 0.5, "difference": 0.4}
+    ) is True
+
+
+def test_has_score_shift_false_for_honest_failure_dict():
+    assert engine._has_score_shift(
+        {"error": "no dose metadata", "note": "cannot compute requested score"}
+    ) is False
+
+
+def test_has_score_shift_false_for_trivial_dict():
+    assert engine._has_score_shift({"n_obs": 30}) is False
+    assert engine._has_score_shift({"note": "clustered", "n_clusters": 5}) is False
 
 
 def test_load_key_not_invoked_by_any_test_path():

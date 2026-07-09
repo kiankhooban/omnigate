@@ -73,6 +73,83 @@ def extract_code(text: str) -> str:
     return (m.group(1) if m else text).strip()
 
 
+CONTROL_CONTRACT = """You are a bioinformatics coding agent inside a running Python process. You
+already computed an analysis result on this dataset; your job now is to try
+to FALSIFY it with a negative control, not to confirm it.
+
+An AnnData object named `adata` is ALREADY LOADED in your namespace, the
+SAME dataset the original analysis used. These names are available: adata,
+sc (scanpy), np, pd, plt (matplotlib.pyplot). This is a FRESH process: none
+of the original analysis's variables are in memory, so recompute anything
+you need from `adata`.
+
+You are given the ORIGINAL QUESTION, the ORIGINAL ANALYSIS CODE that ran,
+and the ORIGINAL RESULT it produced (a claimed numeric difference between
+two groups/conditions).
+
+Write a LABEL-PERMUTATION NEGATIVE CONTROL:
+- Recompute the same per-cell score the original analysis used, and
+  identify the group/condition label column it compared.
+- Compute the OBSERVED difference between the two groups (same definition
+  the original result used, e.g. mean of group A minus mean of group B).
+- Permute the group/condition label vector n_perm = 200 times. For EACH
+  permutation, only reshuffle which cells are labeled which group, then
+  recompute the mean difference of the ALREADY-COMPUTED per-cell score
+  between the two shuffled groups. Do NOT recompute the underlying score
+  inside the loop, only the label assignment: that keeps this cheap.
+- From the 200 null differences, compute null_mean, null_sd, and an
+  empirical two-sided p-value (fraction of |null differences| >= |observed|).
+
+Hard requirements:
+- Assign a JSON-serializable dict to a variable named `result` with EXACTLY
+  these keys: observed, null_mean, null_sd, empirical_p, n_perm (n_perm
+  must be the integer 200).
+- Produce ONE matplotlib figure: a histogram of the null distribution with
+  the observed statistic marked (e.g. a vertical line), saved with
+  plt.savefig(OUT_PNG, dpi=110, bbox_inches='tight'). OUT_PNG is a string
+  already in your namespace.
+- Use ONLY scanpy/numpy/pandas/matplotlib. Do NOT import os, sys,
+  subprocess, requests, pathlib, or open files. No network, no filesystem
+  except savefig.
+- Use np.random.default_rng or np.random.permutation for the label shuffles.
+- If the group/condition column has more than 2 categories, pick the two
+  groups the original result actually compared.
+- Return ONLY a single Python code block, no prose."""
+
+
+def _has_score_shift(result: dict) -> bool:
+    """Applicability heuristic for the negative control: does `result` look
+    like a group/condition comparison worth trying to falsify?
+
+    Deliberately conservative, two conditions both required:
+    1. No "error" key: an honest-failure result (e.g.
+       {"error": ..., "note": ...}) is not a claim, so there is nothing to
+       falsify.
+    2. At least 2 numeric values in `result` (a single scalar like
+       {"n_obs": 30} cannot be "a difference between groups"), AND at least
+       one key name signals a score/comparison
+       ("score", "diff", "delta", "shift", "effect", "fold") -- this is how
+       the model's own result dicts name group comparisons in this codebase
+       (see GOOD_RESPONSE_SCORE_SHIFT-style results in the tests).
+
+    False positives just mean an unnecessary (harmless, best-effort) control
+    attempt; false negatives just mean a skipped control. Neither corrupts
+    the analysis result itself.
+    """
+    if not isinstance(result, dict) or "error" in result:
+        return False
+
+    def _is_numeric(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    numeric_vals = [v for v in result.values() if _is_numeric(v)]
+    if len(numeric_vals) < 2:
+        return False
+
+    signal_words = ("score", "diff", "delta", "shift", "effect", "fold")
+    return any(w in str(k).lower() for k in result.keys() for w in signal_words)
+
+
 def _seed_message(schema: str, question: str) -> dict:
     """The first user turn: contract + dataset schema + question, exactly as
     the prototype's main() builds it. Shared by generate_code_stream (first
@@ -145,6 +222,64 @@ def interpret(client, question: str, result: dict) -> str:
     )
 
 
+def _control_seed_message(schema: str, question: str, analysis_code: str, result: dict) -> dict:
+    """The control's first (and only initially-seeded) user turn: the
+    control contract plus dataset schema, the original question, the
+    original analysis code, and the original result, so the model can
+    recompute the same score and falsify the same claim it just made."""
+    result_json = json.dumps(result, indent=2)
+    content = (
+        f"{CONTROL_CONTRACT}\n\n=== DATASET ===\n{schema}\n\n"
+        f"=== ORIGINAL QUESTION ===\n{question}\n\n"
+        f"=== ORIGINAL ANALYSIS CODE ===\n{analysis_code}\n\n"
+        f"=== ORIGINAL RESULT ===\n{result_json}"
+    )
+    return {"role": "user", "content": content}
+
+
+def _run_control(client, schema: str, question: str, analysis_code: str, result: dict,
+                  dataset_path: str, max_attempts: int = 3):
+    """Best-effort negative control: ask Claude for a label-permutation
+    control snippet and run it in the sandbox, retrying on failure with the
+    same self-debug pattern analyze() uses for the main analysis. Returns
+    the run_in_subprocess output dict ({"result", "figure_png_b64", ...}) on
+    success, or None if every attempt fails.
+
+    Never raises: a failing control must not fail the whole analysis, and
+    this function never fabricates a result on failure -- it only returns
+    what run_in_subprocess actually computed, or None. Control code_delta
+    tokens are not streamed (the demo streams the analysis code, not the
+    control); only the final generated code is used.
+    """
+    messages = [_control_seed_message(schema, question, analysis_code, result)]
+
+    for attempt in range(1, max_attempts + 1):
+        raw = code = None
+        for event in generate_code_stream(client, schema, question, messages):
+            if event[0] != "delta":
+                _, raw, code = event
+
+        try:
+            return sandbox.run_in_subprocess(code, dataset_path)
+        except (SandboxExecutionError, SandboxTimeoutError, UnsafeCodeError, SyntaxError) as exc:
+            if attempt == max_attempts:
+                return None
+            tb = str(exc)
+            messages.append({"role": "assistant", "content": raw})
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"Your control code raised this error when executed:\n\n{tb}\n\n"
+                    "Fix the code and return the full corrected script as one "
+                    "Python code block. Same contract (define `result` with "
+                    "observed/null_mean/null_sd/empirical_p/n_perm keys, "
+                    "n_perm=200, and save OUT_PNG)."
+                ),
+            })
+            continue
+    return None
+
+
 def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     """Generator: the self-debug loop. Loads the dataset, then loops
     attempts 1..max_attempts calling generate_code_stream and running the
@@ -158,12 +293,23 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     result     {"type", "result"}                 -- computed result dict
     figure     {"type", "png_b64"}                -- the saved figure
     interpretation {"type", "text"}               -- plain-English summary
+    control_start  {"type"}                       -- negative control attempted
+    control_result {"type", "result"}             -- control's result dict
+    control_figure {"type", "png_b64"}            -- control's null-distribution figure
     done       {"type", "attempts"}               -- terminal, success
     failed     {"type", "reason"}                 -- terminal, out of attempts
 
     Owns the running `messages` conversation exactly like the prototype's
     main() loop: on a run error it appends the assistant's raw text and a
     "fix this error" user turn, then retries.
+
+    After a successful run, if _has_score_shift(result) says the result
+    looks like a group/condition comparison, analyze best-effort asks Claude
+    to write and run a label-permutation negative control (see _run_control)
+    designed to falsify that result, and reports its honest empirical
+    p-value via control_result/control_figure. The control_* events appear
+    ONLY when applicable AND the control succeeds; a skipped or failed
+    control never fails the analysis and never fabricates a p-value.
     """
     adata = datasets.load(dataset_id)
     schema = datasets.schema_card(adata)
@@ -210,6 +356,13 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
 
         interpretation = interpret(client, question, out["result"])
         yield {"type": "interpretation", "text": interpretation}
+
+        if _has_score_shift(out["result"]):
+            yield {"type": "control_start"}
+            control_out = _run_control(client, schema, question, code, out["result"], dataset_path)
+            if control_out is not None:
+                yield {"type": "control_result", "result": control_out["result"]}
+                yield {"type": "control_figure", "png_b64": control_out["figure_png_b64"]}
 
         yield {"type": "done", "attempts": attempt}
         return
