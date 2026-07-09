@@ -32,10 +32,11 @@ DATASETS = {
     "sciplex2": {
         "id": "sciplex2",
         "label": "sci-Plex2 drug screen",
-        "path": os.path.join(DATA_DIR, "sciplex2_subset.h5ad"),
+        "path": os.path.join(DATA_DIR, "sciplex2_capped.h5ad"),
         "cell_type": "A549 lung adenocarcinoma",
         "description": (
-            "Drug screen (Dexamethasone, SAHA at multiple doses) in A549 lung "
+            "Drug screen (Dexamethasone, Nutlin, SAHA, BMS across the full "
+            "dose ladder 0.1-100, plus untreated control) in A549 lung "
             "adenocarcinoma cells."
         ),
     },

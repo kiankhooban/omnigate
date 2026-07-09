@@ -101,3 +101,49 @@ def test_papalexi_retains_both_nontargeting_control_guides():
     guides = set(adata.obs["guide_id"].astype(str))
     assert "NTg5" in guides, "NTg5 non-targeting guide missing after cap"
     assert "NTg7" in guides, "NTg7 non-targeting guide missing after cap"
+
+
+def test_sciplex2_shows_capped_cell_count():
+    # Task E2: sciplex2 was repointed from a small pre-baked subset to a
+    # stratified (perturbation x dose_value) subsample of the full 24262-
+    # cell scPerturb source, capped at 100 cells/stratum (seed=42) so a
+    # cluster+DE pipeline stays well under the sandbox's 30s CPU rlimit
+    # despite sciplex's much larger gene axis (58347 genes source-side).
+    # See scripts/prep_data.py's SIZE note and
+    # .superpowers/sdd/taskE2-report.md for the measured timings.
+    entries = list_datasets()
+    sciplex2 = next(e for e in entries if e["id"] == "sciplex2")
+    assert 0 < sciplex2["n_cells"] <= 3286
+
+
+def test_sciplex2_obs_contains_dose_value_with_multiple_levels():
+    # The point of Task E2 is unlocking the real dose ladder, not just a
+    # bigger cell count -- assert obs["dose_value"] directly (the honest
+    # signal; schema_card only renders the top-4 most frequent values per
+    # categorical column, same caveat as papalexi's IFNGR2 case above) has
+    # several distinct dose levels, not a single collapsed value.
+    adata = load("sciplex2")
+    assert "dose_value" in adata.obs.columns
+    dose_levels = set(adata.obs["dose_value"].astype(str).unique())
+    assert len(dose_levels) >= 5, f"expected a real dose ladder, got {dose_levels}"
+
+
+def test_sciplex2_obs_contains_all_four_drugs():
+    # All 4 drugs from the source (Dex, Nutlin, SAHA, BMS) plus control must
+    # survive the stratified cap -- the whole point of stratifying on
+    # (perturbation, dose_value) jointly instead of dose_value alone.
+    adata = load("sciplex2")
+    perturbations = set(adata.obs["perturbation"].astype(str))
+    for drug in ["Dex", "Nutlin", "SAHA", "BMS"]:
+        assert drug in perturbations, f"expected drug {drug!r} in obs"
+
+
+def test_schema_card_lists_sciplex2_drugs_and_dose_value_column():
+    adata = load("sciplex2")
+    card = schema_card(adata)
+    assert "dose_value" in card
+    # control has the fewest cells post-cap so it can fall out of
+    # schema_card's top-4 slice; the 4 real drugs are the frequent ones and
+    # should all show up.
+    for drug in ["Dex", "Nutlin", "SAHA", "BMS"]:
+        assert drug in card
