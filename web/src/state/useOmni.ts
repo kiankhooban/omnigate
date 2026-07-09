@@ -36,6 +36,12 @@ export interface OmniState {
   interpretation: string | null
   control: ControlState
   error: string | null
+  /** The dataset/question of the current (or most recently finished) run,
+   * kept around purely so the Task 13 "re-run" control can call `run()`
+   * again with the same arguments without the caller having to remember
+   * them separately. Not part of the SSE event contract. */
+  datasetId: string | null
+  question: string | null
 
   run: (datasetId: string, question: string) => void
   reset: () => void
@@ -51,6 +57,8 @@ interface DataFields {
   interpretation: string | null
   control: ControlState
   error: string | null
+  datasetId: string | null
+  question: string | null
 }
 
 function initialData(): DataFields {
@@ -63,6 +71,8 @@ function initialData(): DataFields {
     interpretation: null,
     control: {},
     error: null,
+    datasetId: null,
+    question: null,
   }
 }
 
@@ -129,7 +139,7 @@ export const useOmni = create<OmniState>((set, get) => ({
 
   run: (datasetId, question) => {
     activeHandle?.abort()
-    set({ ...initialData() })
+    set({ ...initialData(), datasetId, question })
     activeHandle = analyze(datasetId, question, {
       onEvent: (event) => get().handleEvent(event),
       onError: (err) => set({ phase: 'failed', error: err.message }),
