@@ -1,6 +1,6 @@
 """
-Tests for engine.py: generate_code(), the analyze() self-debug loop, and
-interpret().
+Tests for engine.py: generate_code_stream(), the analyze() self-debug loop,
+and interpret().
 
 No API key required and no real Claude call is made: a FAKE client stands
 in for anthropic.Anthropic, returning canned code blocks or canned prose.
@@ -8,7 +8,7 @@ No large dataset is loaded either: a tiny synthetic AnnData fixture is
 registered into datasets.DATASETS for the duration of each test.
 
 These tests assert the LOOP and the EVENTS (attempt numbers, event
-sequence, terminal event) for generate_code/analyze, and for interpret they
+sequence, terminal event) for generate_code_stream/analyze, and for interpret they
 assert the PROMPT sent to the client is grounded in the real question and
 the real computed result (not the biology of the computed result itself).
 """
@@ -27,18 +27,53 @@ import json
 
 import datasets
 import engine
-from engine import CONTRACT, analyze, extract_code, generate_code, interpret
+from engine import CONTRACT, analyze, extract_code, generate_code_stream, interpret
 
 
 # --- fake Claude client ------------------------------------------------------
 
 
+def _chunk_text(text: str, size: int = 8) -> list:
+    """Split text into fixed-size chunks so tests exercise multiple
+    code_delta events per response. Concatenating the chunks reconstitutes
+    the original text exactly."""
+    return [text[i : i + size] for i in range(0, len(text), size)] or [text]
+
+
+class FakeStream:
+    """Stands in for the context manager returned by
+    anthropic.Anthropic().messages.stream(...). `.text_stream` yields the
+    canned response text in chunks; `.get_final_message()` returns an object
+    shaped like the SDK's final Message (a `.content` list of text blocks)
+    built from the SAME full text, so raw == "".join(chunks)."""
+
+    def __init__(self, raw_text: str):
+        self._raw = raw_text
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    @property
+    def text_stream(self):
+        return iter(_chunk_text(self._raw))
+
+    def get_final_message(self):
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=self._raw)])
+
+
 class FakeMessages:
-    """Stands in for anthropic.Anthropic().messages. Returns the next canned
-    response text on each .create() call (last response repeats if the loop
-    calls more times than there are canned responses). Records every
-    `messages` list AND every full kwargs dict it was called with, so tests
-    can assert on conversation state and on call params (e.g. model)."""
+    """Stands in for anthropic.Anthropic().messages. Both .create() (used by
+    interpret) and .stream() (used by generate_code_stream) draw from the
+    same canned `responses` list and share the same call counter / seen_*
+    logs, in the order they are actually invoked by analyze (stream() per
+    code-gen attempt, then create() once for the closing interpret() call).
+    Last response repeats if the loop calls more times than there are canned
+    responses. Records every `messages` list AND every full kwargs dict it
+    was called with, so tests can assert on conversation state and on call
+    params (e.g. model)."""
 
     def __init__(self, responses):
         self.responses = responses
@@ -46,18 +81,39 @@ class FakeMessages:
         self.seen_messages = []
         self.seen_kwargs = []
 
-    def create(self, **kwargs):
+    def _record_and_pick(self, kwargs):
         self.seen_messages.append(kwargs.get("messages"))
         self.seen_kwargs.append(kwargs)
         idx = min(self.calls, len(self.responses) - 1)
         text = self.responses[idx]
         self.calls += 1
+        return text
+
+    def create(self, **kwargs):
+        text = self._record_and_pick(kwargs)
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)])
+
+    def stream(self, **kwargs):
+        text = self._record_and_pick(kwargs)
+        return FakeStream(text)
 
 
 class FakeClient:
     def __init__(self, responses):
         self.messages = FakeMessages(responses)
+
+
+def _run_stream(gen):
+    """Drain a generate_code_stream() generator, returning (raw, code, deltas)
+    where deltas is the list of streamed text chunks in order."""
+    raw = code = None
+    deltas = []
+    for event in gen:
+        if event[0] == "delta":
+            deltas.append(event[1])
+        else:
+            _, raw, code = event
+    return raw, code, deltas
 
 
 # --- canned code responses ---------------------------------------------------
@@ -136,15 +192,19 @@ def test_extract_code_falls_back_to_raw_text_when_no_fence():
     assert extract_code("result = {}") == "result = {}"
 
 
-# --- generate_code --------------------------------------------------------------
+# --- generate_code_stream --------------------------------------------------------
 
 
-def test_generate_code_seeds_first_turn_from_contract_schema_question():
+def test_generate_code_stream_seeds_first_turn_from_contract_schema_question():
     client = FakeClient([GOOD_RESPONSE])
-    raw, code = generate_code(client, "SCHEMA HERE", "QUESTION HERE", [])
+    raw, code, deltas = _run_stream(
+        generate_code_stream(client, "SCHEMA HERE", "QUESTION HERE", [])
+    )
 
     assert raw == GOOD_RESPONSE
     assert "result" in code and "OUT_PNG" in code
+    assert "".join(deltas) == GOOD_RESPONSE
+    assert len(deltas) > 1  # streamed as multiple chunks, not one blob
 
     sent = client.messages.seen_messages[0]
     assert len(sent) == 1
@@ -154,35 +214,41 @@ def test_generate_code_seeds_first_turn_from_contract_schema_question():
     assert "QUESTION HERE" in sent[0]["content"]
 
 
-def test_generate_code_uses_prior_messages_as_running_conversation():
+def test_generate_code_stream_uses_prior_messages_as_running_conversation():
     client = FakeClient([GOOD_RESPONSE])
     prior = [{"role": "user", "content": "already seeded"}]
-    generate_code(client, "SCHEMA", "QUESTION", prior)
+    _run_stream(generate_code_stream(client, "SCHEMA", "QUESTION", prior))
 
     sent = client.messages.seen_messages[0]
     assert sent is prior
 
 
-def test_generate_code_skips_thinking_blocks():
+def test_generate_code_stream_skips_thinking_blocks():
     client = FakeClient([GOOD_RESPONSE])
-    # Simulate a response with a leading ThinkingBlock ahead of the text
-    # block: generate_code must only join blocks with type == "text".
-    client.messages.responses = [GOOD_RESPONSE]
+    # Simulate a final message with a leading ThinkingBlock ahead of the text
+    # block: generate_code_stream must only join blocks with type == "text".
 
     class ThinkingBlock:
         type = "thinking"
         text = "internal reasoning that must not leak into raw"
 
-    orig_create = client.messages.create
+    orig_stream = client.messages.stream
 
-    def create_with_thinking(**kwargs):
-        resp = orig_create(**kwargs)
-        resp.content = [ThinkingBlock()] + resp.content
-        return resp
+    def stream_with_thinking(**kwargs):
+        fake_stream = orig_stream(**kwargs)
+        orig_get_final_message = fake_stream.get_final_message
 
-    client.messages.create = create_with_thinking
+        def get_final_message_with_thinking():
+            final = orig_get_final_message()
+            final.content = [ThinkingBlock()] + final.content
+            return final
 
-    raw, code = generate_code(client, "SCHEMA", "QUESTION", [])
+        fake_stream.get_final_message = get_final_message_with_thinking
+        return fake_stream
+
+    client.messages.stream = stream_with_thinking
+
+    raw, code, deltas = _run_stream(generate_code_stream(client, "SCHEMA", "QUESTION", []))
     assert "internal reasoning" not in raw
     assert raw == GOOD_RESPONSE
 
@@ -195,9 +261,18 @@ def test_analyze_success_on_first_attempt(fixture_dataset):
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
 
     types = [e["type"] for e in events]
-    assert types == ["code_done", "run_start", "result", "figure", "done"]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation", "done",
+    ]
 
-    code_done = events[0]
+    # code_delta events stream in, all before code_done
+    code_done_idx = types.index("code_done")
+    assert types[:code_done_idx] and all(t == "code_delta" for t in types[:code_done_idx])
+    deltas = "".join(e["text"] for e in events if e["type"] == "code_delta")
+    assert "OUT_PNG" in deltas
+
+    code_done = next(e for e in events if e["type"] == "code_done")
     assert code_done["attempt"] == 1
     assert "OUT_PNG" in code_done["code"]
 
@@ -207,7 +282,14 @@ def test_analyze_success_on_first_attempt(fixture_dataset):
     figure_event = next(e for e in events if e["type"] == "figure")
     assert figure_event["png_b64"]
 
+    # interpretation must come after figure and before the terminal done
+    interpretation_idx = types.index("interpretation")
+    assert interpretation_idx == types.index("figure") + 1
+    interpretation_event = events[interpretation_idx]
+    assert interpretation_event["text"]
+
     done_event = events[-1]
+    assert done_event["type"] == "done"
     assert done_event["attempts"] == 1
 
 
@@ -222,9 +304,10 @@ def test_analyze_recovers_from_truncated_code_syntax_error(fixture_dataset):
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
 
     types = [e["type"] for e in events]
-    assert types == [
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
         "code_done", "run_start", "run_error", "run_retry",
-        "code_done", "run_start", "result", "figure", "done",
+        "code_done", "run_start", "result", "figure", "interpretation", "done",
     ]
 
     run_error = next(e for e in events if e["type"] == "run_error")
@@ -236,17 +319,25 @@ def test_analyze_recovers_from_truncated_code_syntax_error(fixture_dataset):
     run_retry = next(e for e in events if e["type"] == "run_retry")
     assert run_retry["attempt"] == 2
 
-    assert types.count("code_done") == 2
-    assert events[4]["attempt"] == 2  # second code_done
+    code_done_events = [e for e in events if e["type"] == "code_done"]
+    assert len(code_done_events) == 2
+    assert code_done_events[1]["attempt"] == 2
 
     result_event = next(e for e in events if e["type"] == "result")
     assert result_event["result"]["n_obs"] == 30
 
+    interpretation_idx = types.index("interpretation")
+    assert interpretation_idx == types.index("figure") + 1
+
     done_event = events[-1]
+    assert done_event["type"] == "done"
     assert done_event["attempts"] == 2
 
     # The retry conversation must carry the assistant's truncated response and
-    # a "fix this error" user turn, as the prototype's loop does.
+    # a "fix this error" user turn, as the prototype's loop does. seen_messages
+    # index 1 is the second .stream() call (attempt 2's code-gen); index 0 is
+    # attempt 1's .stream() call. The closing interpret() call (.create())
+    # comes later and does not shift these indices.
     second_call_messages = client.messages.seen_messages[1]
     assert second_call_messages[0]["role"] == "user"
     assert second_call_messages[1] == {"role": "assistant", "content": TRUNCATED_RESPONSE}
@@ -262,13 +353,15 @@ def test_analyze_recovers_from_runtime_error(fixture_dataset):
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
 
     types = [e["type"] for e in events]
-    assert types == [
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
         "code_done", "run_start", "run_error", "run_retry",
-        "code_done", "run_start", "result", "figure", "done",
+        "code_done", "run_start", "result", "figure", "interpretation", "done",
     ]
     run_error = next(e for e in events if e["type"] == "run_error")
     assert run_error["attempt"] == 1
     assert "NameError" in run_error["traceback"]
+    assert events[-1]["type"] == "done"
     assert events[-1]["attempts"] == 2
 
 
@@ -277,10 +370,12 @@ def test_analyze_exhausts_attempts_and_yields_failed(fixture_dataset):
     events = list(analyze(client, fixture_dataset, "how many cells?", max_attempts=2))
 
     types = [e["type"] for e in events]
-    assert types == [
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
         "code_done", "run_start", "run_error", "run_retry",
         "code_done", "run_start", "run_error", "failed",
     ]
+    assert "interpretation" not in types  # never reaches success, so no interpret() call
     assert events[-1]["reason"]
     assert client.messages.calls == 2
 
@@ -293,7 +388,8 @@ def test_analyze_honest_failure_result_carries_error_and_note(fixture_dataset):
     events = list(analyze(client, fixture_dataset, "what is the dose response?", max_attempts=4))
 
     types = [e["type"] for e in events]
-    assert types == ["code_done", "run_start", "result", "figure", "done"]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == ["code_done", "run_start", "result", "figure", "interpretation", "done"]
 
     result_event = next(e for e in events if e["type"] == "result")
     assert result_event["result"]["error"] == "no dose metadata"
@@ -302,6 +398,10 @@ def test_analyze_honest_failure_result_carries_error_and_note(fixture_dataset):
     figure_event = next(e for e in events if e["type"] == "figure")
     assert figure_event["png_b64"]
 
+    interpretation_event = next(e for e in events if e["type"] == "interpretation")
+    assert interpretation_event["text"]
+
+    assert events[-1]["type"] == "done"
     assert events[-1]["attempts"] == 1
 
 

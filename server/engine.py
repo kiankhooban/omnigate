@@ -5,9 +5,10 @@ runtime error the traceback is fed back to Claude so it can fix its own
 code (agentic self-debug loop).
 
 CONTRACT, extract_code, and load_key are ported verbatim from
-reference/omnigate_prototype.py: same text, same logic. generate_code and
-analyze are new: analyze mirrors the prototype's main() retry loop but
-yields structured events instead of printing, and calls
+reference/omnigate_prototype.py: same text, same logic. generate_code_stream
+and analyze are new: analyze mirrors the prototype's main() retry loop but
+yields structured events instead of printing (including code_delta tokens
+streamed live from generate_code_stream), and calls
 sandbox.run_in_subprocess (an isolated child process) instead of the
 prototype's in-process exec().
 
@@ -74,33 +75,41 @@ def extract_code(text: str) -> str:
 
 def _seed_message(schema: str, question: str) -> dict:
     """The first user turn: contract + dataset schema + question, exactly as
-    the prototype's main() builds it. Shared by generate_code (first call)
-    and analyze (rebuilding conversation state before the first retry)."""
+    the prototype's main() builds it. Shared by generate_code_stream (first
+    call) and analyze (rebuilding conversation state before the first
+    retry)."""
     return {
         "role": "user",
         "content": f"{CONTRACT}\n\n=== DATASET ===\n{schema}\n\n=== QUESTION ===\n{question}",
     }
 
 
-def generate_code(client, schema: str, question: str, prior_messages: list):
-    """Call the Anthropic client for one round of code generation.
+def generate_code_stream(client, schema: str, question: str, prior_messages: list):
+    """Streaming replacement for the old non-streaming generate_code: same
+    message assembly and return contract (raw_text, code), but yields
+    ("delta", text_chunk) events as tokens arrive from the Anthropic
+    streaming API, then a final ("done", raw, code) event.
 
     If prior_messages is empty, seeds the first user turn from schema +
     question (as the prototype does). Otherwise sends prior_messages as the
-    running conversation. Returns (raw_text, code).
+    running conversation.
     """
     messages = prior_messages if prior_messages else [_seed_message(schema, question)]
 
-    resp = client.messages.create(
+    with client.messages.stream(
         model=MODEL,
         max_tokens=MAX_TOKENS,
         messages=messages,
-    )
+    ) as stream:
+        for text in stream.text_stream:
+            yield "delta", text
+        final = stream.get_final_message()
+
     raw = "".join(
-        b.text for b in resp.content if getattr(b, "type", None) == "text"
+        b.text for b in final.content if getattr(b, "type", None) == "text"
     )
     code = extract_code(raw)
-    return raw, code
+    yield "done", raw, code
 
 
 def interpret(client, question: str, result: dict) -> str:
@@ -109,8 +118,9 @@ def interpret(client, question: str, result: dict) -> str:
     the prompt grounds every sentence in the actual numbers by embedding the
     real `question` and the JSON-serialized `result` and explicitly
     forbidding claims beyond what `result` shows. Non-streaming call, Sonnet
-    (not Opus, which generate_code uses). Returns the extracted text using
-    the same join-content-blocks-where-type==text pattern as generate_code.
+    (not Opus, which generate_code_stream uses). Returns the extracted text
+    using the same join-content-blocks-where-type==text pattern as
+    generate_code_stream.
     """
     result_json = json.dumps(result, indent=2)
     prompt = (
@@ -137,15 +147,17 @@ def interpret(client, question: str, result: dict) -> str:
 
 def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     """Generator: the self-debug loop. Loads the dataset, then loops
-    attempts 1..max_attempts calling generate_code and running the result
-    in the sandbox, yielding structured events at each step:
+    attempts 1..max_attempts calling generate_code_stream and running the
+    result in the sandbox, yielding structured events at each step:
 
+    code_delta {"type", "text"}                   -- streamed code-gen token
     code_done  {"type", "attempt", "code"}
     run_start  {"type", "attempt"}
     run_error  {"type", "attempt", "traceback"}   -- attempt failed
     run_retry  {"type", "attempt"}                -- next attempt about to start
     result     {"type", "result"}                 -- computed result dict
     figure     {"type", "png_b64"}                -- the saved figure
+    interpretation {"type", "text"}               -- plain-English summary
     done       {"type", "attempts"}               -- terminal, success
     failed     {"type", "reason"}                 -- terminal, out of attempts
 
@@ -160,7 +172,12 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     messages: list = []
 
     for attempt in range(1, max_attempts + 1):
-        raw, code = generate_code(client, schema, question, messages)
+        raw = code = None
+        for event in generate_code_stream(client, schema, question, messages):
+            if event[0] == "delta":
+                yield {"type": "code_delta", "text": event[1]}
+            else:
+                _, raw, code = event
         yield {"type": "code_done", "attempt": attempt, "code": code}
         yield {"type": "run_start", "attempt": attempt}
 
@@ -190,5 +207,9 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
 
         yield {"type": "result", "result": out["result"]}
         yield {"type": "figure", "png_b64": out["figure_png_b64"]}
+
+        interpretation = interpret(client, question, out["result"])
+        yield {"type": "interpretation", "text": interpretation}
+
         yield {"type": "done", "attempts": attempt}
         return
