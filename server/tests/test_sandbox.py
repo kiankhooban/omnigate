@@ -317,3 +317,36 @@ def test_legitimate_allowlisted_imports_still_run_through_guarded_import(tiny_h5
     assert out["result"]["n_obs"] == 20
     assert out["result"]["pca_shape"] == [20, 2]
     assert out["figure_png_b64"]
+
+
+# --- child environment scrub (API key never reaches the sandbox child) -------
+
+
+def test_sandbox_child_env_strips_secrets_keeps_path(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-leak")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "shh")
+    monkeypatch.setenv("SOME_API_TOKEN", "shh")
+    monkeypatch.setenv("DB_PASSWORD", "shh")
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("HOME", "/home/kian")
+
+    env = sandbox._sandbox_child_env()
+
+    assert "ANTHROPIC_API_KEY" not in env
+    assert "AWS_SECRET_ACCESS_KEY" not in env
+    assert "SOME_API_TOKEN" not in env
+    assert "DB_PASSWORD" not in env
+    # Non-secret vars the interpreter needs are preserved.
+    assert env["PATH"] == "/usr/bin:/bin"
+    assert env["HOME"] == "/home/kian"
+
+
+def test_run_in_subprocess_still_works_with_api_key_in_parent_env(tiny_h5ad, monkeypatch):
+    # Even if the API key is exported into the parent environment, the child
+    # runs fine (env scrub does not break execution) and never inherits it.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-leak")
+
+    out = run_in_subprocess(GOOD_CODE, tiny_h5ad, timeout=30)
+
+    assert out["result"]["n"] == 20
+    assert out["figure_png_b64"]

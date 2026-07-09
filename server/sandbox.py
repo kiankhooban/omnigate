@@ -126,6 +126,27 @@ CPU_LIMIT_SECONDS = 30
 MEM_LIMIT_BYTES = 4 * 1024 * 1024 * 1024  # ~4GB
 TERMINATE_GRACE_SECONDS = 3
 
+# Environment variable names whose values must never reach the sandbox child.
+# The model code cannot import os to read os.environ (the guarded import and
+# DENIED_NAMES block that), but scrubbing the child env is a second, independent
+# layer: even if a reflection route were found, the API key and any other secret
+# simply are not present in the child process to read. Matches ANTHROPIC_API_KEY
+# by name plus anything that looks like a secret.
+_SECRET_ENV_SUBSTRINGS = ("key", "token", "secret", "password", "passwd", "credential")
+
+
+def _is_secret_env_name(name: str) -> bool:
+    lowered = name.lower()
+    return name == "ANTHROPIC_API_KEY" or any(s in lowered for s in _SECRET_ENV_SUBSTRINGS)
+
+
+def _sandbox_child_env() -> dict:
+    """Copy of the parent environment with secret-looking variables removed,
+    so the sandbox child (which runs model-written code) never inherits the
+    API key or any other credential. PATH and the rest are preserved so the
+    interpreter and its libraries still work."""
+    return {k: v for k, v in os.environ.items() if not _is_secret_env_name(k)}
+
 
 class SandboxTimeoutError(Exception):
     """Child process did not finish within the wall-clock timeout."""
@@ -314,6 +335,7 @@ def run_in_subprocess(code: str, dataset_path: str, timeout: int = 45) -> dict:
             [sys.executable, harness_path, dataset_path, out_png, code_path, results_path],
             cwd=tmp_dir,
             preexec_fn=preexec,
+            env=_sandbox_child_env(),  # never hand the child the API key or any secret
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
