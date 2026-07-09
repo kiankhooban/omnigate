@@ -14,12 +14,11 @@ import { useOmni } from './state/useOmni'
  * the field that is actually true the instant the user submits. There is no
  * separate router/URL: `run()` (called from AskScreen's submit) and
  * `reset()` (called from ResultScreen's "new question" button) are the only
- * two transitions. ResultScreen still gates its own body on `phase ===
- * 'idle'` (Task 12/13, unchanged), so for that brief pre-first-event window
- * the Result screen is mounted but intentionally renders nothing yet --
- * that is a sub-second gap in practice (the code-gen call's first token),
- * not a blank dead end, and it still correctly gets the Ask form off screen
- * immediately so it cannot be resubmitted mid-flight.
+ * two transitions. ResultScreen (Task 14 fix) renders a calm "connecting"
+ * state for that brief pre-first-event window instead of nothing, since on
+ * stage the code-gen call's time-to-first-token can run 1-3+ seconds and a
+ * blank Result screen reads as broken; it still correctly gets the Ask form
+ * off screen immediately so it cannot be resubmitted mid-flight.
  *
  * The Ask screen's centered/text-center layout is intentionally NOT reused
  * for the Result screen: ResultScreen is a left-aligned editorial workspace

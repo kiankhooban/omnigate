@@ -20,12 +20,26 @@ describe('isHonestFailure', () => {
     expect(isHonestFailure(null)).toBe(false)
   })
 
-  it('catches a differently-worded refusal via the fallback scan (no "error" key, but a value reads as a refusal)', () => {
-    expect(isHonestFailure({ reason: 'unable to compute this comparison' })).toBe(true)
+  it('is false for legitimate note prose that merely contains refusal wording as a caveat -- result fields are LLM-authored free text, and "note" is used on ordinary successful results too', () => {
+    expect(isHonestFailure({ score: 0.42, note: 'cannot fully rule out a batch effect in this subset' })).toBe(
+      false,
+    )
   })
 
-  it('catches a refusal signaled by the KEY name rather than the value', () => {
+  it('does not scan arbitrary string VALUES for refusal wording anymore -- only a dedicated signal counts', () => {
+    expect(isHonestFailure({ reason: 'unable to compute this comparison' })).toBe(false)
+  })
+
+  it('catches a refusal signaled by a dedicated truthy boolean flag KEY, not by any string value', () => {
     expect(isHonestFailure({ cannot_answer: true })).toBe(true)
+  })
+
+  it('is false when the flag key is present but not truthy', () => {
+    expect(isHonestFailure({ cannot_answer: false })).toBe(false)
+  })
+
+  it('is true for a bare non-empty "error" field with no note at all', () => {
+    expect(isHonestFailure({ error: 'no dose metadata' })).toBe(true)
   })
 })
 

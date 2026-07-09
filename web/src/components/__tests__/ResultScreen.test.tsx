@@ -20,9 +20,36 @@ afterEach(() => {
 })
 
 describe('ResultScreen', () => {
-  it('renders nothing while phase is idle (no run started yet)', () => {
+  it('renders nothing while phase is idle and no run has ever started (datasetId still null)', () => {
     const { container } = render(<ResultScreen />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows a calm connecting state (not blank) once datasetId is set but phase is still idle', () => {
+    // Mirrors the real post-submit window: run() sets datasetId/question
+    // synchronously and resets phase to 'idle' until the first SSE event
+    // (see useOmni.ts's run()) -- App.tsx already mounts ResultScreen at
+    // that point on `datasetId !== null`, so this must not render blank.
+    useOmni.setState({ phase: 'idle', datasetId: 'papalexi', question: 'q' })
+    const { container } = render(<ResultScreen />)
+
+    expect(container).not.toBeEmptyDOMElement()
+    expect(screen.getByRole('heading')).toHaveTextContent('starting analysis...')
+    expect(screen.getByText(/connecting/i)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Generated code' })).not.toBeInTheDocument()
+  })
+
+  it('swaps the connecting state for the live code panel once the first code_delta lands', () => {
+    useOmni.setState({ phase: 'idle', datasetId: 'papalexi', question: 'q' })
+    const { rerender } = render(<ResultScreen />)
+    expect(screen.getByRole('region', { name: 'Connecting' })).toBeInTheDocument()
+
+    useOmni.getState().handleEvent({ type: 'code_delta', text: 'import scanpy as sc' })
+    rerender(<ResultScreen />)
+
+    expect(screen.queryByRole('region', { name: 'Connecting' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Generated code' })).toBeInTheDocument()
+    expect(screen.getByText('scanpy')).toBeInTheDocument()
   })
 
   it('hosts the CodePanel once a run has started', () => {
@@ -144,6 +171,40 @@ describe('ResultScreen', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('answered')
     expect(screen.getByRole('region', { name: 'Computed stats' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Could not compute' })).not.toBeInTheDocument()
+  })
+
+  it('renders StatsReadout, not HonestFailureNotice, for a legitimate result whose "note" merely contains caveat wording like "cannot"', () => {
+    // result fields are LLM-authored free text; a successful result can
+    // legitimately hedge in prose ("cannot fully rule out...") without that
+    // being an honest-failure signal (docs: only a dedicated `error`
+    // field/flag counts, never note prose).
+    useOmni.getState().handleEvent({ type: 'code_done', attempt: 1, code: 'x = 1' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+    useOmni.getState().handleEvent({
+      type: 'result',
+      result: { score: 0.42, note: 'cannot rule out a batch effect in this subset' },
+    })
+    useOmni.getState().handleEvent({ type: 'done', attempts: 1 })
+
+    render(<ResultScreen />)
+
+    expect(screen.getByRole('heading')).toHaveTextContent('answered')
+    expect(screen.getByRole('region', { name: 'Computed stats' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Could not compute' })).not.toBeInTheDocument()
+  })
+
+  it('renders HonestFailureNotice, not StatsReadout, for a result carrying a dedicated "error" field', () => {
+    useOmni.getState().handleEvent({ type: 'code_done', attempt: 1, code: 'x = 1' })
+    useOmni.getState().handleEvent({ type: 'run_start', attempt: 1 })
+    useOmni.getState().handleEvent({ type: 'result', result: { error: 'no dose metadata' } })
+    useOmni.getState().handleEvent({ type: 'done', attempts: 1 })
+
+    render(<ResultScreen />)
+
+    // Level 1: HonestFailureNotice renders its own h2 below the page h1.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('could not answer that')
+    expect(screen.getByRole('region', { name: 'Could not compute' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Computed stats' })).not.toBeInTheDocument()
   })
 
   it('always shows a "new question" control once a run has started, which resets the store back to idle', () => {

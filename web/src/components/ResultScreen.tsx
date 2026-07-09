@@ -18,7 +18,7 @@ import { isHonestFailure } from '../lib/honestFailure'
 function phaseHeadline(phase: Phase, honestFailure: boolean): string {
   switch (phase) {
     case 'idle':
-      return ''
+      return 'starting analysis...'
     case 'streaming_code':
     case 'running':
     case 'retrying':
@@ -37,8 +37,17 @@ function phaseHeadline(phase: Phase, honestFailure: boolean): string {
  * interpretation, and the negative-control sub-panel, all reading directly
  * off the `useOmni` store (see docs/DESIGN.md "The result view details").
  *
- * Renders nothing while phase is 'idle' (no run has started yet -- Task 14
- * owns Ask -> Result routing/mounting). Mode-aware: the headline and every
+ * Task 14 fix (blank-screen flash): `run()` (useOmni.ts) resets `phase` back
+ * to 'idle' as part of starting a run, and only the first SSE event (e.g.
+ * `code_delta`) flips it away again -- on stage that gap is the code-gen
+ * call's real time-to-first-token (1-3+ seconds), not instant. App.tsx
+ * mounts this screen the instant `datasetId` is set, which is BEFORE that
+ * first event, so this screen used to return null for that whole window and
+ * read as broken. It no longer does: while phase is 'idle' the header still
+ * renders (headline reads "starting analysis...", "new question" still
+ * works to bail out) and a calm connecting indicator takes the live code
+ * panel's place until the first `code_delta` lands and `CodePanel` takes
+ * over. Mode-aware: the headline and every
  * slot below key off store fields that populate progressively as SSE
  * events arrive, so this reads correctly through every stage of a run
  * including a mid-run retry, not just the terminal done/failed states --
@@ -77,6 +86,38 @@ function phaseHeadline(phase: Phase, honestFailure: boolean): string {
  * interpretation, IBM Plex Mono for stats/code, no marker font and no
  * pastel card tints here (those are Ask-screen only).
  */
+/**
+ * Task 14 fix: the pre-first-token placeholder for the live code panel's
+ * slot (see the "blank-screen flash" note on ResultScreen above). Same
+ * panel shell as CodePanel (`rounded-2xl border border-hairline
+ * bg-surface-2` with a matching header bar) so there is no layout jump the
+ * instant `code_delta` swaps this out for the real panel. `animate-pulse`
+ * is a plain Tailwind utility (no new dependency, no custom keyframes) and
+ * is already reduced-motion-safe: index.css's global `prefers-reduced-
+ * motion: reduce` rule collapses every animation's duration/iteration-count,
+ * so under that setting the dot just sits at a fixed opacity instead of
+ * pulsing, same pattern CodePanel's cursor-blink relies on.
+ */
+function ConnectingIndicator() {
+  return (
+    <section
+      aria-label="Connecting"
+      className="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-surface-2"
+    >
+      <header className="flex flex-wrap items-center gap-3 border-b border-hairline bg-surface px-5 py-3">
+        <span className="font-sans text-xs uppercase tracking-[0.06em] text-faint">
+          Generated code
+        </span>
+        <span aria-live="polite" className="flex items-center gap-2 font-mono text-xs text-muted">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cool animate-pulse" />
+          connecting...
+        </span>
+      </header>
+      <p className="px-5 py-4 font-mono text-[13px] text-faint">waiting for the first token...</p>
+    </section>
+  )
+}
+
 function ResultScreen() {
   const phase = useOmni((s) => s.phase)
   const figureB64 = useOmni((s) => s.figureB64)
@@ -88,7 +129,10 @@ function ResultScreen() {
   const run = useOmni((s) => s.run)
   const reset = useOmni((s) => s.reset)
 
-  if (phase === 'idle') return null
+  // True idle: no run has ever started (datasetId is null, e.g. this
+  // component rendered standalone) -- stays blank, unlike the
+  // datasetId-set-but-phase-still-idle window handled below.
+  if (phase === 'idle' && datasetId === null) return null
 
   const honestFailure = isHonestFailure(result)
   const canRerun = (phase === 'done' || phase === 'failed') && datasetId !== null && question !== null
@@ -137,7 +181,7 @@ function ResultScreen() {
               code panel once populated. */}
           {figureB64 && <FigureView figureB64={figureB64} />}
 
-          <CodePanel />
+          {phase === 'idle' ? <ConnectingIndicator /> : <CodePanel />}
         </div>
 
         <aside className="flex min-w-0 flex-col gap-8">

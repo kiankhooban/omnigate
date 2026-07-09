@@ -9,29 +9,30 @@
  * never 'failed' (a real post-retry execution failure is the separate case
  * ResultScreen/CodePanel already handle via phase === 'failed').
  *
- * Detected generically off the shape of `result`, not a single hardcoded
- * key: the primary, reliable signal is an `error` key (the engine's own
- * convention -- see engine.py's `_has_score_shift`, which uses exactly this
- * check to decide a result is NOT a claim worth falsifying). A fallback scan
- * catches a differently-worded refusal (a key or string value that reads as
- * "cannot"/"unable to answer") without assuming the engine only ever spells
- * it "error". A bare `note` field is NOT itself a failure signal on its own
- * -- the engine also uses `note` on ordinary successful results (e.g.
- * {"note": "clustered", "n_clusters": 5}), so presence of `note` alone must
- * not trip this.
+ * Detected off a DEDICATED signal only, never off free-text prose: an
+ * `error` key (the engine's own convention -- see engine.py's
+ * `_has_score_shift`, which uses exactly this check to decide a result is
+ * NOT a claim worth falsifying), or an explicit truthy boolean flag whose
+ * key name reads as a cannot-compute marker (e.g. `cannot_compute`,
+ * `unanswerable`). Deliberately generic on the flag's exact spelling (any
+ * truthy-boolean key matching /cannot|unanswerable|unable/) rather than
+ * hardcoding one brittle key, but this never scans `note` or any other
+ * free-text VALUE: `result` fields are LLM-authored prose and the engine
+ * uses `note` on ordinary successful results too (e.g. {"score": 0.42,
+ * "note": "cannot fully rule out a batch effect in this subset"} is a real
+ * success, not a failure) -- caveat wording inside a note must never flip
+ * this.
  */
 export function isHonestFailure(result: Record<string, unknown> | null): boolean {
   if (!result) return false
-  if ('error' in result) return true
+  // Non-empty check (not bare `'error' in result`): a key present with an
+  // empty/falsy value is not a real failure signal to swap the readout on.
+  if (result.error) return true
 
-  const REFUSAL_RE = /\b(cannot|can't|unanswerable|unable to (compute|answer))\b/i
-  return Object.entries(result).some(([key, value]) => {
-    // Normalize snake_case keys ("cannot_answer") to spaces first: `_` is a
-    // \w character, so `\bcannot\b` would otherwise fail to match across an
-    // underscore boundary.
-    if (REFUSAL_RE.test(key.replace(/_/g, ' '))) return true
-    return typeof value === 'string' && REFUSAL_RE.test(value)
-  })
+  const FLAG_KEY_RE = /cannot|unanswerable|unable/i
+  return Object.entries(result).some(
+    ([key, value]) => typeof value === 'boolean' && value === true && FLAG_KEY_RE.test(key),
+  )
 }
 
 /**
