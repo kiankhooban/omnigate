@@ -55,18 +55,24 @@ def post_analyze(body: AnalyzeRequest):
     """
 
     def event_stream():
-        # Read the key lazily, per request, only when the stream actually
-        # starts: never at import time, never logged or echoed back.
-        key = engine.load_key()
-        client = Anthropic(api_key=key)
         try:
+            # Read the key lazily, per request, only when the stream actually
+            # starts: never at import time, never logged or echoed back. This
+            # is inside the try because engine.load_key() raises SystemExit
+            # (a BaseException, not an Exception) when no key is configured;
+            # catching it here turns a missing key into an honest `failed`
+            # frame instead of a silently truncated stream. str(exc) is the
+            # load_key message ("No ANTHROPIC_API_KEY ...") which never
+            # contains the key itself.
+            key = engine.load_key()
+            client = Anthropic(api_key=key)
             for event in engine.analyze(client, body.dataset_id, body.question):
                 yield f"data: {json.dumps(event)}\n\n"
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
             # analyze() already handles its own known failure modes via the
             # `failed` event; this is a last-resort net for anything
-            # genuinely unexpected so the stream ends with a visible failure
-            # instead of silently dying mid-response.
+            # genuinely unexpected (including a missing/unloadable key) so the
+            # stream ends with a visible failure instead of silently dying.
             yield f"data: {json.dumps({'type': 'failed', 'reason': str(exc)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

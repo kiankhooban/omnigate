@@ -152,6 +152,36 @@ def test_post_analyze_streams_failed_event_on_honest_failure(no_key, monkeypatch
     assert events[-1]["reason"] == "boom"
 
 
+def test_post_analyze_streams_failed_frame_on_missing_key(monkeypatch):
+    # Missing-key path: engine.load_key() raises SystemExit (a BaseException,
+    # NOT an Exception) when no key is configured. The endpoint must catch it
+    # and stream an honest `failed` frame rather than truncating the response
+    # with no terminal event. NOTE: no `no_key` fixture here -- we WANT
+    # load_key to raise, and analyze must never be reached.
+    def boom():
+        raise SystemExit("No ANTHROPIC_API_KEY in environment or .env")
+
+    monkeypatch.setattr(engine, "load_key", boom)
+
+    def analyze_must_not_run(*a, **k):
+        raise AssertionError("analyze should not be called when the key is missing")
+
+    monkeypatch.setattr(engine, "analyze", analyze_must_not_run)
+
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "how many cells?"},
+    )
+
+    assert resp.status_code == 200  # stream opened cleanly, did not 500
+    events = _parse_sse(resp.text)
+    failed = [e for e in events if e["type"] == "failed"]
+    assert len(failed) == 1
+    assert failed[0]["reason"]
+    # The reason is the load_key message, never the key itself.
+    assert "ANTHROPIC_API_KEY" in failed[0]["reason"]
+
+
 def test_post_analyze_never_calls_real_load_key_when_stubbed(no_key, monkeypatch):
     # Sanity check on key hygiene: with load_key monkeypatched, no
     # SystemExit is raised even though there is no ANTHROPIC_API_KEY or
