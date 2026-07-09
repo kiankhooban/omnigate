@@ -64,7 +64,24 @@ Hard requirements:
   requests, pathlib, or open files. No network, no filesystem except savefig.
 - The data may already be normalized; check adata.X.max() before deciding to
   normalize_total/log1p. Do not assume raw counts.
-- Be robust: if a gene is missing, filter to genes present in adata.var_names.
+- HONEST REFUSAL (critical, do not violate): if answering the question requires
+  information this dataset does not contain, you MUST refuse rather than
+  fabricate. Specifically, if the question depends on an obs field that is NOT
+  present in adata.obs (for example a dose, concentration, timepoint, time
+  course, batch, donor, or a condition the columns do not have), do NOT invent,
+  approximate, bin, or substitute a proxy for it. Do NOT use perturbation or
+  knockout identity as "dose", do NOT use library depth or total counts as
+  "time", do NOT treat clusters as "timepoints", and do NOT relabel any existing
+  column as the missing one. Inspect adata.obs.columns first; if the required
+  field is absent, set result = {"error": "<exact metadata that is missing, e.g.
+  no dose or timepoint column in adata.obs>", "note": "<one sentence: why this
+  dataset cannot answer the question, and what obs fields it DOES contain>"} and
+  draw ONE clearly labeled panel (plain text on the axes, e.g. "cannot compute:
+  no dose/time metadata in this dataset") saved to OUT_PNG. Never present a proxy
+  or surrogate analysis as if it answered the question.
+- Missing GENES are different from missing METADATA: if only some genes are
+  absent, filter to the genes present in adata.var_names and proceed normally.
+  Only a missing obs COLUMN triggers the refusal rule above.
 - Return ONLY a single Python code block, no prose."""
 
 

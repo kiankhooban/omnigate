@@ -908,3 +908,17 @@ def test_interpret_skips_thinking_blocks():
     text = interpret(client, "q", {"n_obs": 1})
     assert "internal reasoning" not in text
     assert text == "final interpretation"
+
+
+def test_contract_mandates_honest_refusal_no_proxy_for_missing_metadata():
+    """Regression for the live bug where a dose/time question on papalexi
+    fabricated proxies (knockout identity as dose, library depth as time)
+    instead of refusing. The code-gen contract must forbid proxies and
+    mandate the result['error'] honest-refusal path for missing obs fields."""
+    contract = engine.CONTRACT.lower()
+    assert "honest refusal" in contract
+    assert "proxy" in contract
+    # Forbids the exact fabrications seen live.
+    assert "dose" in contract and "time" in contract
+    # Routes refusal through the error key the honest-failure UI keys off.
+    assert 'result = {"error"' in engine.CONTRACT
