@@ -90,3 +90,14 @@ def test_schema_card_contains_new_full_dataset_perturbations_when_frequent_enoug
     card = schema_card(adata)
     new_only_labels = ["ATF2", "ETV7", "IRF7", "MARCH8", "CAV1", "PDL1", "IFNGR2"]
     assert any(label in card for label in new_only_labels)
+
+
+def test_papalexi_retains_both_nontargeting_control_guides():
+    # Phase A2's DE-gene-list negative control builds its known-null by
+    # comparing the two non-targeting control guides NTg5 vs NTg7. The E1
+    # per-perturbation cell cap must not drop either guide, or that control
+    # silently breaks. Lock this in now, before Phase A2 depends on it.
+    adata = load("papalexi")
+    guides = set(adata.obs["guide_id"].astype(str))
+    assert "NTg5" in guides, "NTg5 non-targeting guide missing after cap"
+    assert "NTg7" in guides, "NTg7 non-targeting guide missing after cap"

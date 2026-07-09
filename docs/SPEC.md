@@ -79,7 +79,7 @@ Same stack family as Cell Sandbox. Implements `docs/DESIGN.md`. Screens:
 
 ## 6. Datasets (preloaded, in `data/raw/`)
 Real scPerturb data (Zenodo 7041849, Peidli et al. 2024). Subsets already copied in.
-- `papalexi_subset.h5ad` — THP-1 monocytes, CRISPR KO screen (control, IRF1, IFNGR1, STAT2). Immune / interferon biology. Best default demo (interferon questions are vivid).
+- `papalexi_full.h5ad` — THP-1 monocytes, CRISPR KO screen (control plus 10 interferon-pathway knockouts: IRF1, IFNGR1, IFNGR2, STAT2, IRF7, ATF2, ETV7, MARCH8, CAV1, PDL1; non-targeting guides NTg5/NTg7). Immune / interferon biology. Best default demo (interferon questions are vivid). Capped per perturbation (seed=42) to stay under the sandbox 30s CPU limit.
 - `sciplex2_subset.h5ad` — A549 lung adenocarcinoma, drug screen (Dexamethasone, SAHA, etc. at doses). Drug-response / dose questions.
 - `adamson_subset.h5ad` — K562, Perturb-seq CRISPRi, unfolded protein response (DDIT3/CHOP, etc.).
 Expose each dataset's real schema; never hardcode answers.
