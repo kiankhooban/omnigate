@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import DatasetPicker from './DatasetPicker'
 import ExampleCard, { type CardTint } from './ExampleCard'
+import { useOmni } from '../state/useOmni'
 
 function MagnifierIcon({ className }: { className?: string }) {
   return (
@@ -95,17 +96,26 @@ const EXAMPLE_QUESTIONS: ExampleQuestion[] = [
 
 /**
  * The Ask screen: OmniGate's front door. The hero question, command input,
- * dataset picker, and CTA were wired up in Task 9; submitting still does not
- * call /api/analyze (that lands in Task 11). Task 10 adds the floating
- * example cards -- clicking one lifts its question up into the input via
- * setQuery, since AskScreen owns that state.
+ * dataset picker, and CTA were wired up in Task 9; Task 10 adds the
+ * floating example cards -- clicking one lifts its question up into the
+ * input via setQuery, since AskScreen owns that state. Task 11 wires
+ * submit to the useOmni store's run() action, which opens the SSE stream;
+ * the result screen that reads the store's phase/code/result/etc lands in
+ * Tasks 12-13, so this is deliberately just the trigger, not a rendering.
  */
 function AskScreen() {
   const [query, setQuery] = useState('')
   const [datasetId, setDatasetId] = useState<string | null>(null)
   const inputId = useId()
+  const run = useOmni((s) => s.run)
 
-  const canRun = query.trim().length > 0
+  const canRun = query.trim().length > 0 && datasetId !== null
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!canRun || !datasetId) return
+    run(datasetId, query.trim())
+  }
 
   return (
     <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-6 py-20 text-center">
@@ -157,7 +167,7 @@ function AskScreen() {
         <form
           className="flex w-full max-w-2xl flex-col items-center gap-6 animate-enter"
           style={{ animationDelay: '80ms' }}
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={handleSubmit}
         >
           <label htmlFor={inputId} className="sr-only">
             Your question about the data
