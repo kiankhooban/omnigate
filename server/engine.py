@@ -215,12 +215,14 @@ def _is_de_gene_list(result: dict) -> bool:
        model's own result dicts name a DE gene list in this codebase.
 
     A score-shift dict (mean/diff/shift floats only, no list value) and a
-    trivial dict ({"n_obs": 30}) both fail condition 2, so this detector
-    and _has_score_shift never both return True for the same result: a
-    result matches at most one control path. False positives just mean an
-    unnecessary (harmless, best-effort) control attempt; false negatives
-    just mean a skipped control. Neither corrupts the analysis result
-    itself.
+    trivial dict ({"n_obs": 30}) both fail condition 2. A pathological result
+    that carries BOTH score-shift floats and a gene list could satisfy this
+    detector and _has_score_shift at once, so disjointness is NOT guaranteed
+    by the two predicates: the "at most one control path" invariant is
+    enforced by analyze()'s if/elif ordering (score-shift is checked first
+    and wins). False positives just mean an unnecessary (harmless,
+    best-effort) control attempt; false negatives just mean a skipped
+    control. Neither corrupts the analysis result itself.
     """
     if not isinstance(result, dict) or "error" in result:
         return False
