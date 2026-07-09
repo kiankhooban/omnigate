@@ -214,6 +214,60 @@ result = this_control_name_does_not_exist
 plt.savefig(OUT_PNG)
 ```"""
 
+# A result that IS a DE gene list (matches _is_de_gene_list's heuristic: a
+# non-empty list of strings under a "gene"-named key), so analyze should
+# attempt the DE-null control after this one. Deliberately has only one
+# numeric value (n_de_genes) so it does NOT also match _has_score_shift
+# (which requires >= 2 numeric values): the two detectors do not collide.
+DE_GENE_LIST_RESPONSE = """```python
+groups = adata.obs["perturbation"].astype(str)
+de_genes = list(adata.var_names[:5])
+result = {"n_de_genes": len(de_genes), "de_genes": de_genes}
+plt.bar(["n_de_genes"], [len(de_genes)])
+plt.savefig(OUT_PNG)
+```"""
+
+# A DE-null control snippet: finds the control condition and, within it,
+# the guide_id column; if fewer than 2 distinct non-targeting guides exist
+# there, raises ValueError (the honest-failure path, exercised by the
+# fixture_de_no_null fixture below). Otherwise builds the guide-level
+# known-null by subsampling both guide groups to a matched n and comparing
+# mean expression, reporting the exact result-schema keys the DE-null
+# control contract requires. The SAME snippet text is reused for both the
+# success and honest-failure tests: whether it raises depends only on the
+# fixture data it runs against, exactly like the real contract instructs.
+DE_NULL_CONTROL_RESPONSE = """```python
+control_mask = adata.obs["perturbation"].astype(str) == "control"
+control_obs = adata.obs.loc[control_mask]
+guides = control_obs["guide_id"].astype(str)
+unique_guides = sorted(guides.unique())
+if len(unique_guides) < 2:
+    raise ValueError("fewer than 2 non-targeting guides in control group")
+
+g1_cells = guides.index[guides == unique_guides[0]]
+g2_cells = guides.index[guides == unique_guides[1]]
+n_per_group = int(min(len(g1_cells), len(g2_cells), 600))
+
+rng = np.random.default_rng(0)
+g1_sample = rng.choice(np.array(g1_cells), size=n_per_group, replace=False)
+g2_sample = rng.choice(np.array(g2_cells), size=n_per_group, replace=False)
+
+x1 = adata[g1_sample].X
+x2 = adata[g2_sample].X
+mean1 = np.asarray(x1.mean(axis=0)).ravel()
+mean2 = np.asarray(x2.mean(axis=0)).ravel()
+diff = np.abs(mean1 - mean2)
+known_null_gene_count = int(np.sum(diff > 0.3))
+
+result = {
+    "known_null_gene_count": known_null_gene_count,
+    "observed_gene_count": 5,
+    "n_per_group": n_per_group,
+}
+plt.bar(["observed", "known_null"], [5, known_null_gene_count])
+plt.savefig(OUT_PNG)
+```"""
+
 
 # --- fixture dataset ----------------------------------------------------------
 
@@ -240,6 +294,59 @@ def fixture_dataset(tmp_path, monkeypatch):
         "description": "Tiny synthetic dataset for engine tests.",
     })
     return "fixture"
+
+
+@pytest.fixture
+def fixture_de(tmp_path, monkeypatch):
+    """Tiny synthetic AnnData (40 cells x 20 genes) with a control group
+    that carries 2 distinct non-targeting guides (NTg5-style: 10 cells each)
+    plus a target-perturbation group, registered under id "fixture_de".
+    Mirrors the papalexi-style guide-level structure the DE-null control
+    needs: perturbation == "control" AND >= 2 distinct guide_id values
+    within it."""
+    path = tmp_path / "fixture_de.h5ad"
+    n_vars = 20
+    n_control = 20  # 10 per guide
+    n_target = 20
+    n_obs = n_control + n_target
+    adata = anndata.AnnData(np.random.rand(n_obs, n_vars).astype(np.float32))
+    adata.obs["perturbation"] = ["control"] * n_control + ["TARGET"] * n_target
+    adata.obs["guide_id"] = ["NTg5"] * 10 + ["NTg7"] * 10 + ["TARGET_g1"] * n_target
+    adata.var_names = [f"GENE{i}" for i in range(n_vars)]
+    adata.write_h5ad(path)
+
+    monkeypatch.setitem(datasets.DATASETS, "fixture_de", {
+        "id": "fixture_de",
+        "label": "Fixture DE test dataset (with known-null)",
+        "path": str(path),
+        "cell_type": "synthetic",
+        "description": "Synthetic dataset with a control group and 2 non-targeting guides.",
+    })
+    return "fixture_de"
+
+
+@pytest.fixture
+def fixture_de_no_null(tmp_path, monkeypatch):
+    """Tiny synthetic AnnData (30 cells x 12 genes) with NO "control" value
+    in its perturbation column at all (mirrors adamson_subset.h5ad, which
+    has no control group), so the DE-null control cannot form a known-null
+    and must honestly fail rather than fabricate a floor."""
+    path = tmp_path / "fixture_de_no_null.h5ad"
+    n_obs, n_vars = 30, 12
+    adata = anndata.AnnData(np.random.rand(n_obs, n_vars).astype(np.float32))
+    adata.obs["perturbation"] = ["TARGET"] * n_obs  # no "control" category present
+    adata.obs["guide_id"] = ["TARGET_g1"] * 15 + ["TARGET_g2"] * 15
+    adata.var_names = [f"GENE{i}" for i in range(n_vars)]
+    adata.write_h5ad(path)
+
+    monkeypatch.setitem(datasets.DATASETS, "fixture_de_no_null", {
+        "id": "fixture_de_no_null",
+        "label": "Fixture DE test dataset (no known-null)",
+        "path": str(path),
+        "cell_type": "synthetic",
+        "description": "Synthetic dataset with no control group.",
+    })
+    return "fixture_de_no_null"
 
 
 # --- extract_code -------------------------------------------------------------
@@ -572,6 +679,138 @@ def test_analyze_skips_control_cleanly_when_control_snippet_keeps_failing(fixtur
     done_event = events[-1]
     assert done_event["type"] == "done"
     assert done_event["attempts"] == 1  # the main analysis succeeded first try
+
+
+# --- analyze: (e) automatic negative control (Phase A2, DE-gene-list) --------
+
+
+def test_analyze_routes_de_gene_list_result_to_de_null_control(fixture_de):
+    # A DE-gene-list result (matches _is_de_gene_list, not _has_score_shift)
+    # routes to the NEW DE-null control, not the Task 7 control. Fake client
+    # responses are drawn in call order: stream() for the analysis code
+    # (attempt 1), create() for interpret(), then stream() again for the
+    # DE-null control snippet.
+    client = FakeClient([
+        DE_GENE_LIST_RESPONSE,
+        "This shows 5 DE genes between the target and control conditions.",
+        DE_NULL_CONTROL_RESPONSE,
+    ])
+    events = list(analyze(client, fixture_de, "what genes are DE in the target vs control?", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation",
+        "control_start", "control_result", "control_figure", "done",
+    ]
+
+    interpretation_idx = types.index("interpretation")
+    control_start_idx = types.index("control_start")
+    control_result_idx = types.index("control_result")
+    control_figure_idx = types.index("control_figure")
+    done_idx = types.index("done")
+    assert control_start_idx == interpretation_idx + 1
+    assert control_result_idx == control_start_idx + 1
+    assert control_figure_idx == control_result_idx + 1
+    assert done_idx == len(types) - 1
+
+    control_result_event = next(e for e in events if e["type"] == "control_result")
+    assert control_result_event["result"]["known_null_gene_count"] is not None
+    assert control_result_event["result"]["observed_gene_count"] == 5
+    assert control_result_event["result"]["n_per_group"] == 10
+
+    control_figure_event = next(e for e in events if e["type"] == "control_figure")
+    assert control_figure_event["png_b64"]
+
+    # The control's seed message must be grounded in the original question,
+    # the original analysis code, and the original result, not just a
+    # generic re-prompt.
+    control_call_messages = client.messages.seen_messages[2]
+    control_prompt = control_call_messages[0]["content"]
+    assert "what genes are DE in the target vs control?" in control_prompt
+    assert "de_genes" in control_prompt  # original result's JSON
+    assert "OUT_PNG" in control_prompt  # original analysis code echoed back
+
+
+def test_analyze_emits_control_failed_when_no_known_null_exists(fixture_de_no_null):
+    # fixture_de_no_null has no "control" perturbation value at all, so
+    # DE_NULL_CONTROL_RESPONSE's own honesty check raises ValueError on
+    # every attempt: the control must fail cleanly with control_failed, and
+    # the main analysis result/figure/interpretation must still be emitted
+    # and the run must still reach done, with no fabricated floor.
+    client = FakeClient([
+        DE_GENE_LIST_RESPONSE,
+        "This shows 5 DE genes between the target and control conditions.",
+        DE_NULL_CONTROL_RESPONSE,
+    ])
+    events = list(analyze(client, fixture_de_no_null, "what genes are DE?", max_attempts=4))
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation",
+        "control_start", "control_failed", "done",
+    ]
+    assert "control_result" not in types
+    assert "control_figure" not in types
+
+    control_failed_event = next(e for e in events if e["type"] == "control_failed")
+    assert isinstance(control_failed_event["reason"], str)
+    assert control_failed_event["reason"]
+    assert "known_null_gene_count" not in control_failed_event
+
+    result_event = next(e for e in events if e["type"] == "result")
+    assert result_event["result"]["n_de_genes"] == 5
+
+    done_event = events[-1]
+    assert done_event["type"] == "done"
+    assert done_event["attempts"] == 1  # the main analysis succeeded first try
+
+
+def test_analyze_score_shift_result_still_uses_task7_control_not_de_null(fixture_dataset):
+    # Regression: a score-shift result must route to the ORIGINAL Task 7
+    # control (observed/null_mean/null_sd/empirical_p/n_perm keys), never
+    # the new DE-null control (known_null_gene_count/observed_gene_count/
+    # n_per_group keys). Reuses the exact same fixture/responses as the
+    # Task 7 test above; the two control paths must not collide.
+    client = FakeClient([
+        GOOD_RESPONSE_SCORE_SHIFT,
+        "This shows a difference between the control and IFNGR1 groups.",
+        CONTROL_RESPONSE,
+    ])
+    events = list(analyze(client, fixture_dataset, "is there a score shift?", max_attempts=4))
+
+    control_result_event = next(e for e in events if e["type"] == "control_result")
+    assert set(control_result_event["result"].keys()) == {
+        "observed", "null_mean", "null_sd", "empirical_p", "n_perm",
+    }
+    assert "known_null_gene_count" not in control_result_event["result"]
+
+
+# --- _is_de_gene_list ------------------------------------------------------------
+
+
+def test_is_de_gene_list_true_for_de_gene_list_dict():
+    assert engine._is_de_gene_list(
+        {"n_de_genes": 5, "de_genes": ["MX1", "ISG15", "IFI6"]}
+    ) is True
+
+
+def test_is_de_gene_list_false_for_score_shift_dict():
+    assert engine._is_de_gene_list(
+        {"control_score": 0.1, "IFNGR1_score": 0.5, "difference": 0.4}
+    ) is False
+
+
+def test_is_de_gene_list_false_for_honest_failure_dict():
+    assert engine._is_de_gene_list(
+        {"error": "no dose metadata", "note": "cannot compute requested score"}
+    ) is False
+
+
+def test_is_de_gene_list_false_for_trivial_dict():
+    assert engine._is_de_gene_list({"n_obs": 30}) is False
+    assert engine._is_de_gene_list({"note": "clustered", "n_clusters": 5}) is False
 
 
 # --- _has_score_shift ----------------------------------------------------------
