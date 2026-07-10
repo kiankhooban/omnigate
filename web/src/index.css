@@ -80,11 +80,11 @@
    backdrop-blur + hairline + soft navy-tinted shadow. Kept crisp: blur is
    on the panel backdrop, never on the content. */
 .frost {
-  background: color-mix(in oklch, var(--surface) 78%, transparent);
-  backdrop-filter: blur(16px) saturate(1.3);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  border: 1px solid color-mix(in oklch, var(--hairline) 85%, transparent);
-  box-shadow: 0 22px 52px -28px oklch(0.27 0.12 265 / 0.45);
+  background: color-mix(in oklch, var(--surface) 92%, transparent);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  border: 1px solid color-mix(in oklch, var(--hairline) 92%, transparent);
+  box-shadow: 0 26px 60px -26px oklch(0.13 0.07 262 / 0.62);
 }
 /* Deep-navy frosted variant for statement bands (the two-tone reverse). */
 .frost-navy {
@@ -93,6 +93,25 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   border: 1px solid color-mix(in oklch, var(--accent-blue) 30%, transparent);
   box-shadow: 0 30px 80px -36px oklch(0.2 0.1 265 / 0.6);
+}
+
+/* Committed navy ground (IWC's deep-navy pages). One class so every navy
+   screen shares the exact same gradient. Light/frosted panels float on it. */
+.bg-navy-ground {
+  background: radial-gradient(125% 90% at 50% -5%, oklch(0.31 0.115 265) 0%, oklch(0.23 0.1 262) 46%, oklch(0.165 0.075 260) 100%);
+}
+/* Light text roles for content sitting directly on the navy ground. */
+.on-navy {
+  color: oklch(0.96 0.02 250);
+}
+.on-navy-muted {
+  color: oklch(0.82 0.06 245);
+}
+.on-navy-faint {
+  color: oklch(0.79 0.05 245);
+}
+.accent-on-navy {
+  color: oklch(0.75 0.14 235);
 }
 
 /* Scroll / load reveal: soft rise + fade, one-shot, triggered by an

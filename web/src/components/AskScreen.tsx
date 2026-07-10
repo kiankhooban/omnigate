@@ -1,8 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import DatasetPicker from './DatasetPicker'
 import ExampleCard, { type CardTint } from './ExampleCard'
-import GlowField from './GlowField'
-import PointCloud from './PointCloud'
 import { useOmni } from '../state/useOmni'
 
 function MagnifierIcon({ className }: { className?: string }) {
@@ -81,12 +79,12 @@ const EXAMPLE_QUESTIONS: ExampleQuestion[] = [
 ]
 
 /**
- * The Ask screen: OmniGate's front door, IWC redesign. A deep-navy statement
- * panel (the two-tone focal) carries the big Fraunces caps headline over a
- * live point cloud of REAL papalexi cells rendered in glowing light points;
- * the command input, dataset picker, CTA, and frosted example cards sit on
- * the powder ground below (the two-tone reverse). Submitting calls the
- * useOmni store's run(), which opens the SSE stream to the Result screen.
+ * The Ask screen: OmniGate's front door (Analyze mode), IWC redesign. The
+ * whole front door commits to the deep-navy ground (provided by FrontDoor in
+ * App.tsx, with the real-cell cloud behind it). This screen is the content on
+ * that navy: a big Fraunces caps headline in light on the navy, then the
+ * command input, dataset picker, CTA, and frosted example cards as the light
+ * panels floating on it. Submitting calls the useOmni store's run().
  */
 function AskScreen() {
   const [query, setQuery] = useState('')
@@ -103,54 +101,23 @@ function AskScreen() {
   }
 
   return (
-    <div className="relative mx-auto flex w-full max-w-4xl flex-col items-center gap-10 px-6 py-14">
-      {/* HERO: deep-navy statement panel (IWC two-tone focal). The real-cell
-          point cloud glows in light points against the navy; a navy glow
-          field sits behind it; the big Fraunces caps headline sits on top.
-          The literal headline text stays lowercase (display-caps uppercases
-          it in CSS) so accessible name / tests read unchanged. */}
-      <div
-        className="animate-headline relative w-full overflow-hidden rounded-[28px] px-6 py-20 text-center sm:px-12 sm:py-28"
-        style={{
-          background:
-            'linear-gradient(155deg, oklch(0.31 0.12 265) 0%, oklch(0.24 0.11 262) 55%, oklch(0.19 0.09 260) 100%)',
-          boxShadow: '0 44px 110px -44px oklch(0.18 0.1 265 / 0.65)',
-        }}
-      >
-        <GlowField variant="navy" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            maskImage: 'radial-gradient(ellipse 90% 88% at 50% 46%, black 56%, transparent 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 90% 88% at 50% 46%, black 56%, transparent 100%)',
-          }}
-        >
-          <PointCloud tone="light" className="h-full w-full" />
-        </div>
-
-        <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center gap-5">
-          <p
-            className="font-sans text-[11px] uppercase tracking-[0.24em]"
-            style={{ color: 'oklch(0.8 0.06 245)' }}
-          >
-            <span style={{ color: 'oklch(0.74 0.14 235)' }}>01</span>
-            <span className="mx-2 opacity-50">/</span>
-            OmniGate · ask your data
-          </p>
-          <h1
-            className="display-caps font-display text-[clamp(3rem,8vw,5.75rem)] font-medium leading-[0.94]"
-            style={{ color: 'oklch(0.96 0.02 250)' }}
-          >
-            what do you want to know?
-          </h1>
-          <p className="font-marker text-2xl leading-none" style={{ color: 'oklch(0.82 0.07 245)' }}>
-            ask your real data anything
-          </p>
-        </div>
+    <div className="relative flex w-full max-w-3xl flex-col items-center gap-9">
+      {/* Hero: light Fraunces caps directly on the navy ground. The literal
+          text stays lowercase (display-caps uppercases it in CSS) so the
+          accessible name / tests read "what do you want to know?" unchanged. */}
+      <div className="animate-headline flex flex-col items-center gap-4 text-center">
+        <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
+          <span className="accent-on-navy">01</span>
+          <span className="mx-2 opacity-50">/</span>
+          OmniGate · ask your data
+        </p>
+        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] font-medium leading-[0.94]">
+          what do you want to know?
+        </h1>
+        <p className="font-marker text-2xl leading-none on-navy-muted">ask your real data anything</p>
       </div>
 
-      {/* Command area on the powder ground (the two-tone reverse). */}
+      {/* Command area: light/frosted panels floating on the navy. */}
       <form
         className="animate-enter flex w-full max-w-2xl flex-col items-center gap-6"
         style={{ animationDelay: '160ms' }}
@@ -159,7 +126,7 @@ function AskScreen() {
         <label htmlFor={inputId} className="sr-only">
           Your question about the data
         </label>
-        <div className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 shadow-[0_18px_50px_-30px_oklch(0.27_0.12_265_/_0.5)] transition-colors duration-150 ease-out focus-within:border-ink">
+        <div className="frost flex w-full items-center gap-3 rounded-2xl px-5 py-4 transition-[border-color] duration-150 ease-out focus-within:border-ink">
           <MagnifierIcon className="h-5 w-5 shrink-0 text-accent-blue" />
           <input
             id={inputId}
@@ -176,15 +143,15 @@ function AskScreen() {
         <button
           type="submit"
           disabled={!canRun}
-          className="mt-2 inline-flex items-center gap-2 rounded-full bg-cta px-7 py-3.5 font-sans text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-2 inline-flex items-center gap-2 rounded-full bg-bg px-7 py-3.5 font-sans text-sm font-semibold text-ink-strong shadow-[0_18px_44px_-20px_oklch(0.1_0.05_260_/_0.8)] transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:oklch(0.8_0.1_240)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
         >
           Run analysis
           <ArrowIcon className="h-4 w-4" />
         </button>
       </form>
 
-      {/* Example queries: a tidy grid of frosted cards on the powder ground. */}
-      <div className="grid w-full max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Example queries: a tidy grid of frosted cards floating on the navy. */}
+      <div className="grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
         {EXAMPLE_QUESTIONS.map((ex, i) => (
           <ExampleCard
             key={ex.id}

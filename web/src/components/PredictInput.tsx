@@ -40,20 +40,30 @@ function PredictInput() {
   }
 
   return (
-    <div className="flex w-full max-w-2xl flex-col items-center gap-10">
-      <h1 className="max-w-2xl animate-enter text-balance font-marker text-[clamp(2.75rem,7vw,4.5rem)] leading-[1.05] text-ink-strong">
-        what if you perturb...?
-      </h1>
+    <div className="flex w-full max-w-3xl flex-col items-center gap-9">
+      {/* Light Fraunces caps hero on the navy ground, matching AskScreen. The
+          literal text stays lowercase for the accessible name / tests. */}
+      <div className="animate-headline flex flex-col items-center gap-4 text-center">
+        <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
+          <span className="accent-on-navy">02</span>
+          <span className="mx-2 opacity-50">/</span>
+          OmniGate · predict &amp; audit
+        </p>
+        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] font-medium leading-[0.94]">
+          what if you perturb...?
+        </h1>
+        <p className="font-marker text-2xl leading-none on-navy-muted">predicted from real neighbours</p>
+      </div>
 
       <form
-        className="flex w-full max-w-2xl flex-col items-center gap-6 animate-enter"
-        style={{ animationDelay: '80ms' }}
+        className="animate-enter flex w-full max-w-2xl flex-col items-center gap-6"
+        style={{ animationDelay: '160ms' }}
         onSubmit={handleSubmit}
       >
         <label htmlFor={inputId} className="sr-only">
           Describe a perturbation to predict
         </label>
-        <div className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink">
+        <div className="frost flex w-full items-center gap-3 rounded-2xl px-5 py-4 transition-[border-color] duration-150 ease-out focus-within:border-ink">
           <input
             id={inputId}
             type="text"
@@ -67,7 +77,7 @@ function PredictInput() {
         <button
           type="submit"
           disabled={!canPredict}
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-cta px-7 py-3.5 font-sans text-sm font-medium text-bg transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-2 inline-flex items-center gap-2 rounded-full bg-bg px-7 py-3.5 font-sans text-sm font-semibold text-ink-strong shadow-[0_18px_44px_-20px_oklch(0.1_0.05_260_/_0.8)] transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:oklch(0.8_0.1_240)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
         >
           Predict effect
           <ArrowIcon className="h-4 w-4" />
