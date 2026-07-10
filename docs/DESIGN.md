@@ -105,8 +105,14 @@ Owner instruction: "make our website as identical to [IWC] as possible." The bui
 ### Frosted glass (glassmorphism ban relaxed)
 - IWC's floating cards are frosted glass, so glassmorphism is now ALLOWED, tastefully: `.frost` = translucent powder fill (`color-mix`) + `backdrop-filter: blur(16px)` + hairline + soft navy-tinted shadow. `.frost-navy` is the deep-navy statement variant. Blur is on the panel backdrop only, never the content (the "crisp, not muddy" principle still binds).
 
+### Ground commitment (locked 2026-07-10): navy front door, powder workspace
+- Owner rejected a navy panel floating on a powder page ("who put a different color in the middle") and required committing each page to ONE ground. Final system, matching IWC's two-tone-across-pages:
+  - **Front door (Ask + Predict input) = deep-navy ground** (`.bg-navy-ground`, a radial navy gradient). The real-cell cloud is the ambient ground in glowing LIGHT points (`PointCloud tone="light"`); hero/label/marker are light (`.on-navy` / `.on-navy-muted` / `.on-navy-faint` / `.accent-on-navy`); the command bar, dataset picker, example cards, mode toggle, and CTA are LIGHT frosted/solid panels floating on the navy (IWC's floating-panel treatment). CTA is a solid light pill (a near-black pill is invisible on navy).
+  - **Workspace (Result, Predict output, Self-audit) = powder ground** (the existing light editorial base). The figure/code/stats read best on light. Navy is used only for accent panels and, notably, the **Self-audit rendered as a deep-navy statement band** (IWC's "RISK CAN'T BE ELIMINATED" hero move).
+- Verify frosted panels in a REAL browser: headless Chrome with `--disable-gpu` under-renders `backdrop-filter` and makes `.frost` look muddy; it is clean in a real browser (confirmed in Dia).
+
 ### Signature hero: real-cell point cloud
-- `public/cells.json` = ~3500 GENUINE papalexi cells projected to 2D (PC1/PC2 of log1p-normalized top-1000-HVG counts, extracted once from `papalexi_subset.h5ad`). `PointCloud.tsx` renders them on a canvas with slow per-point drift + a breathing scale, edge-masked into the ground. This is real data used as atmosphere, not a claimed measurement, so it does not touch the moat. The marker font (Caveat) is demoted from the hero to one small handwritten note.
+- `public/cells.json` = ~3500 GENUINE papalexi cells projected to 2D (PC1/PC2 of log1p-normalized top-1000-HVG counts, extracted once from `papalexi_subset.h5ad`). `PointCloud.tsx` renders them on a canvas (`tone` prop: `light` for navy grounds, `dark` for powder) with slow per-point drift + a breathing scale, edge-masked into the ground. This is real data used as atmosphere, not a claimed measurement, so it does not touch the moat. The marker font (Caveat) is demoted from the hero to one small handwritten note.
 
 ### New shared primitives
 - `GlowField.tsx` — the ambient blue glow blobs (powder + navy variants), drifting; mounted once globally in `App.tsx` behind every screen.
@@ -115,5 +121,5 @@ Owner instruction: "make our website as identical to [IWC] as possible." The bui
 - Motion additions in `index.css`: `rise-in`/`.reveal`, `headline-in`/`.animate-headline`, `blob-drift`/`.animate-blob`.
 
 ### Rollout status
-- DONE: design foundation (fonts, tokens, frost/reveal/glow CSS), primitives, and the **Ask front door** (hero, frosted command bar, frosted numbered example cards, refined mode toggle).
-- TODO (next passes): ResultScreen, PredictScreen + PredictionCard + DeGeneChart, AuditPanel restyled to the same editorial two-tone system with numbered sections; the AuditPanel rendered as the deep-navy statement band. DE chart keeps `cool`/`warm` data semantics exactly.
+- DONE: foundation (Fraunces, tokens, frost/reveal/glow/navy CSS), primitives (GlowField, PointCloud, SectionLabel, useReveal), and the **full navy front door** (Ask + Predict input) with the real-cell cloud ground, verified in a real browser and pushed (HEAD `ba3658f`+).
+- TODO (next chunk): roll the powder editorial IWC treatment across the workspace, ResultScreen shell + FigureView + CodePanel + StatsReadout + Interpretation + ControlPanel + PriorTurnStrip + RefineInput, then PredictScreen + PredictionCard + DeGeneChart, then AuditPanel rendered as the **deep-navy statement band**. Apply: numbered `SectionLabel` on each panel (01/FIGURE, 02/CODE, 03/RESULT, 04/INTERPRETATION), larger Fraunces headline, frosted/hairline panels, inline `--accent-blue` emphasis in the interpretation serif line. DE chart keeps `cool`/`warm` data semantics exactly. Verify each with a real Analyze/Predict run screenshot (headless Chrome for layout, real browser for frost).
