@@ -70,7 +70,12 @@ function DeGeneChart({ genes, predicted = true }: DeGeneChartProps) {
           <div
             key={row.up?.gene ?? row.down?.gene ?? i}
             className="grid items-center gap-1"
-            style={{ gridTemplateColumns: '56px 44px 1fr 2px 1fr 44px 56px' }}
+            // 80px name columns (was 56px): 56px clipped 8-char HGNC symbols,
+            // collapsing distinct genes into identical-looking labels (e.g.
+            // HLA-DPA1 and HLA-DPB1 both showed as "HLA-DP..."). 80px fits
+            // typical symbols; truncate + title stays as fallback for rarer
+            // long ones.
+            style={{ gridTemplateColumns: '80px 44px 1fr 2px 1fr 44px 80px' }}
           >
             <span
               className="truncate text-right font-mono text-[12px] text-muted"
