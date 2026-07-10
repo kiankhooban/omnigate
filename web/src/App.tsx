@@ -1,6 +1,74 @@
+import { useState } from 'react'
 import AskScreen from './components/AskScreen'
+import PredictInput from './components/PredictInput'
+import PredictScreen from './components/PredictScreen'
 import ResultScreen from './components/ResultScreen'
 import { useOmni } from './state/useOmni'
+import { usePredict } from './state/usePredict'
+
+type FrontDoorMode = 'analyze' | 'predict'
+
+/**
+ * The front door's mode toggle (Task C4): a quiet segmented control,
+ * matching DatasetPicker's "quiet segmented control" treatment
+ * (`rounded-full border-hairline bg-surface-2 p-1`, native radio inputs
+ * so arrow-key segment navigation is free). Local to FrontDoor -- per the
+ * brief, mode is local useState, not global store state; a redesign will
+ * revisit this.
+ */
+function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: FrontDoorMode) => void }) {
+  const options: { id: FrontDoorMode; label: string }[] = [
+    { id: 'analyze', label: 'Analyze' },
+    { id: 'predict', label: 'Predict' },
+  ]
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Mode"
+      className="mb-8 inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 p-1"
+    >
+      {options.map((opt) => {
+        const selected = opt.id === mode
+        return (
+          <label
+            key={opt.id}
+            className={`relative flex cursor-pointer items-center rounded-full px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] transition-colors duration-150 ease-out ${
+              selected ? 'bg-surface text-ink-strong' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <input
+              type="radio"
+              name="front-door-mode"
+              value={opt.id}
+              checked={selected}
+              onChange={() => onChange(opt.id)}
+              className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+            <span>{opt.label}</span>
+            <span className="pointer-events-none absolute inset-0 rounded-full ring-focus-ring ring-offset-2 ring-offset-bg peer-focus-visible:ring-2" />
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * The front door (Task C4): the "OmniGate" label, the mode toggle, and
+ * either the existing AskScreen (Analyze, untouched) or the new
+ * PredictInput (Predict). Owns the mode as local state -- see ModeToggle's
+ * comment on why this is not global store state.
+ */
+function FrontDoor() {
+  const [mode, setMode] = useState<FrontDoorMode>('analyze')
+  return (
+    <>
+      <p className="mb-2 font-sans text-xs uppercase tracking-[0.06em] text-faint">OmniGate</p>
+      <ModeToggle mode={mode} onChange={setMode} />
+      {mode === 'analyze' ? <AskScreen /> : <PredictInput />}
+    </>
+  )
+}
 
 /**
  * Task 14: wires the Ask screen to the Result screen. Routes on
@@ -25,10 +93,25 @@ import { useOmni } from './state/useOmni'
  * that manages its own width/padding, so `main` drops `items-center
  * justify-center text-center` and the tiny "OmniGate" label (ResultScreen
  * repeats that label itself in its own header) once a run has started.
+ *
+ * Task C4 adds a third, independent screen: Predict. Routing is a strict
+ * priority order, checked top to bottom -- `usePredict().status !== 'idle'`
+ * wins first (a Predict run is active or just finished), then `datasetId
+ * !== null` (an Analyze run is active, unchanged), else the front door.
+ * usePredict is a SEPARATE store from useOmni (see usePredict.ts) so the
+ * two flows cannot interfere with each other's state; the two `!== 'idle'`
+ * / `!== null` checks are evaluated independently and never both true in
+ * practice since submitting either flow only ever touches its own store.
+ * PredictScreen reuses the same left-aligned workspace branch as
+ * ResultScreen (both manage their own width/padding), while the front door
+ * keeps the centered branch and now carries a quiet segmented mode toggle
+ * (Analyze | Predict, default Analyze) -- see FrontDoor/ModeToggle above.
  */
 function App() {
   const datasetId = useOmni((s) => s.datasetId)
-  const showResult = datasetId !== null
+  const predictStatus = usePredict((s) => s.status)
+  const showPredict = predictStatus !== 'idle'
+  const showResult = !showPredict && datasetId !== null
 
   return (
     <div className="relative min-h-[100dvh] overflow-hidden bg-bg">
@@ -48,18 +131,17 @@ function App() {
         className="grain-overlay pointer-events-none fixed inset-0 z-50 opacity-[0.04]"
       />
 
-      {showResult ? (
+      {showPredict ? (
+        <main className="relative z-10 flex min-h-[100dvh] flex-col">
+          <PredictScreen />
+        </main>
+      ) : showResult ? (
         <main className="relative z-10 flex min-h-[100dvh] flex-col">
           <ResultScreen />
         </main>
       ) : (
         <main className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col items-center justify-center px-6 text-center">
-          {/* Tiny tracked sans label vs. the marker-font hero below -- the
-              "font contradiction" DESIGN.md calls for. */}
-          <p className="mb-2 font-sans text-xs uppercase tracking-[0.06em] text-faint">
-            OmniGate
-          </p>
-          <AskScreen />
+          <FrontDoor />
         </main>
       )}
     </div>

@@ -4,7 +4,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import App from '../App'
 import { useOmni } from '../state/useOmni'
+import { usePredict } from '../state/usePredict'
 import type { AnalyzeEvent, AnalyzeHandle, AnalyzeHandlers } from '../lib/sse'
+import type { Prediction } from '../lib/predict'
 
 /**
  * Task 14: the Ask -> Result wiring test. Exercises App.tsx end to end
@@ -36,6 +38,16 @@ const analyzeMock = vi.fn(
 vi.mock('../lib/sse', () => ({
   analyze: (...args: [string, string, AnalyzeHandlers]) => analyzeMock(...args),
 }))
+
+const postPredictMock = vi.fn()
+
+vi.mock('../lib/predict', async () => {
+  const actual = await vi.importActual<typeof import('../lib/predict')>('../lib/predict')
+  return {
+    ...actual,
+    postPredict: (...args: [string, AbortSignal | undefined]) => postPredictMock(...args),
+  }
+})
 
 vi.mock('../lib/api', () => ({
   API_BASE: 'http://localhost:8000',
@@ -95,8 +107,10 @@ beforeEach(() => {
   stubMatchMedia(false)
   analyzeMock.mockClear()
   abortMock.mockClear()
+  postPredictMock.mockReset()
   lastHandlers = null
   useOmni.getState().reset()
+  usePredict.getState().reset()
   abortMock.mockClear() // clear the abort() reset() above may itself trigger
 })
 
@@ -162,5 +176,94 @@ describe('App: Ask -> analyze -> Result wiring', () => {
     expect(useOmni.getState().phase).toBe('idle')
     expect(useOmni.getState().datasetId).toBeNull()
     expect(screen.getByText('what do you want to know?')).toBeInTheDocument()
+  })
+})
+
+const FAKE_PREDICTION: Prediction = {
+  status: 'predicted',
+  query: 'knock out JAK1',
+  targets: ['JAK1'],
+  type: 'gene_ko',
+  confidence: { level: 'high', score: 0.8, reason: 'strong analog agreement' },
+  de_genes: [{ gene: 'STAT1', direction: 'down', score: 1.2 }],
+  analogs: [],
+  mechanism: '',
+  novelty: '',
+  worth_testing: { verdict: '', reason: '' },
+  provenance: 'Computed distance-weighted blend of 1 real measured signature.',
+  audit: {
+    domain: 'interferon',
+    n: 1,
+    random_neighbors_mean: { jaccard: 0.1, directional: 0.5 },
+    cosine_neighbors_mean: { jaccard: 0.3, directional: 0.7 },
+    arm_difference_ci: { mean_diff: 0.2, ci_low: 0.05, ci_high: 0.35 },
+  },
+  analog_similarity: {},
+}
+
+/**
+ * Task C4: App's three-screen routing. `usePredict().status !== 'idle'`
+ * takes priority over `datasetId !== null`, which itself takes priority
+ * over the front door -- see App.tsx's routing comment. These tests drive
+ * each of the three branches independently, without weakening the Ask ->
+ * analyze -> Result tests above.
+ */
+describe('App: three-screen routing (Analyze / Predict / front door)', () => {
+  it('front door (idle + no dataset) shows the mode toggle defaulting to Analyze', () => {
+    render(<App />)
+    expect(screen.getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Analyze' })).toBeChecked()
+    expect(screen.getByText('what do you want to know?')).toBeInTheDocument()
+  })
+
+  it('switching the mode toggle to Predict swaps in the Predict front door and submitting calls usePredict().predict', async () => {
+    postPredictMock.mockReturnValue(new Promise(() => {})) // never resolves in this test
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Predict' }))
+    expect(screen.getByText('what if you perturb...?')).toBeInTheDocument()
+    expect(screen.queryByText('what do you want to know?')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText(/knock out JAK1/i), {
+      target: { value: 'knock out JAK1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /predict effect/i }))
+
+    expect(postPredictMock).toHaveBeenCalledTimes(1)
+    expect(postPredictMock.mock.calls[0][0]).toBe('knock out JAK1')
+  })
+
+  it('predict status non-idle renders PredictScreen, taking priority even if a dataset is also set', () => {
+    postPredictMock.mockReturnValue(new Promise(() => {})) // never resolves in this test
+    act(() => {
+      usePredict.getState().predict('knock out JAK1')
+    })
+    render(<App />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'predicting...' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'new prediction' })).toBeInTheDocument()
+    expect(screen.queryByText('what do you want to know?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Generated code' })).not.toBeInTheDocument()
+  })
+
+  it('idle predict status + datasetId set renders ResultScreen (Analyze unaffected)', async () => {
+    await submitAQuestion()
+    fireOnEvent({ type: 'code_delta', text: 'x' })
+
+    expect(usePredict.getState().status).toBe('idle')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('working on it')
+    expect(screen.getByRole('region', { name: 'Generated code' })).toBeInTheDocument()
+  })
+
+  it('a resolved prediction renders the PredictionCard on PredictScreen', async () => {
+    postPredictMock.mockResolvedValue(FAKE_PREDICTION)
+    render(<App />)
+
+    act(() => {
+      usePredict.getState().predict('knock out JAK1')
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'predicted' })
+    expect(screen.getByRole('heading', { name: 'JAK1' })).toBeInTheDocument()
   })
 })
