@@ -196,7 +196,11 @@ const FAKE_PREDICTION: Prediction = {
     n: 1,
     random_neighbors_mean: { jaccard: 0.1, directional: 0.5 },
     cosine_neighbors_mean: { jaccard: 0.3, directional: 0.7 },
-    arm_difference_ci: { mean_diff: 0.2, ci_low: 0.05, ci_high: 0.35 },
+    arm_difference_ci: {
+      pair: 'cosine_neighbors-random_neighbors',
+      directional: { mean_diff: 0.2, ci_low: 0.05, ci_high: 0.35 },
+      jaccard: { mean_diff: 0.1, ci_low: 0.02, ci_high: 0.2 },
+    },
   },
   analog_similarity: {},
 }

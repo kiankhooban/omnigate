@@ -28,7 +28,11 @@ const FULL_PREDICTION: Prediction = {
     n: 5,
     random_neighbors_mean: { jaccard: 0.12, directional: 0.48 },
     cosine_neighbors_mean: { jaccard: 0.34, directional: 0.71 },
-    arm_difference_ci: { mean_diff: 0.22, ci_low: 0.05, ci_high: 0.4 },
+    arm_difference_ci: {
+      pair: 'cosine_neighbors-random_neighbors',
+      directional: { mean_diff: 0.22, ci_low: 0.05, ci_high: 0.4 },
+      jaccard: { mean_diff: 0.1, ci_low: 0.02, ci_high: 0.2 },
+    },
   },
   analog_similarity: { stat2_ko: 0.6612 },
 }
@@ -50,7 +54,11 @@ const LOW_CONFIDENCE_PREDICTION: Prediction = {
     n: 0,
     random_neighbors_mean: { jaccard: 0, directional: 0 },
     cosine_neighbors_mean: { jaccard: 0, directional: 0 },
-    arm_difference_ci: { mean_diff: 0, ci_low: 0, ci_high: 0 },
+    arm_difference_ci: {
+      pair: 'cosine_neighbors-random_neighbors',
+      directional: { mean_diff: 0, ci_low: 0, ci_high: 0 },
+      jaccard: { mean_diff: 0, ci_low: 0, ci_high: 0 },
+    },
   },
   analog_similarity: {},
 }

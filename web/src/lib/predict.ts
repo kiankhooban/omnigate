@@ -10,6 +10,7 @@
  */
 
 import { API_BASE } from './api'
+import type { ArmDifferenceCI } from './audit'
 
 export interface Confidence {
   level: 'high' | 'medium' | 'low'
@@ -46,7 +47,12 @@ export interface AuditContext {
   n: number
   random_neighbors_mean: AuditArm
   cosine_neighbors_mean: AuditArm
-  arm_difference_ci: { mean_diff: number; ci_low: number; ci_high: number }
+  // The backend's /api/predict audit strip forwards leave_one_out's full
+  // arm_difference_ci verbatim (the nested {pair, directional, jaccard}
+  // shape), same type the /api/audit panel uses. This field is not rendered
+  // on the prediction card today; the type is kept accurate so a future
+  // render reads real fields, not `undefined`.
+  arm_difference_ci: ArmDifferenceCI
 }
 
 export interface Prediction {
