@@ -1,0 +1,75 @@
+{
+  "k": 3,
+  "choices": {
+    "papalexi_ETV7": [
+      "papalexi_IRF7",
+      "papalexi_STAT2",
+      "papalexi_IRF1"
+    ],
+    "papalexi_IRF1": [
+      "papalexi_IRF7",
+      "papalexi_STAT2",
+      "papalexi_IFNGR1"
+    ],
+    "papalexi_ATF2": [
+      "papalexi_IRF1",
+      "papalexi_IRF7",
+      "papalexi_STAT2"
+    ],
+    "papalexi_IRF7": [
+      "papalexi_STAT2",
+      "papalexi_IRF1",
+      "papalexi_ETV7"
+    ],
+    "papalexi_MARCH8": [
+      "papalexi_CAV1",
+      "papalexi_PDL1",
+      "papalexi_IFNGR1"
+    ],
+    "papalexi_IFNGR1": [
+      "papalexi_IRF1",
+      "papalexi_STAT2",
+      "papalexi_PDL1"
+    ],
+    "papalexi_STAT2": [
+      "papalexi_IRF7",
+      "papalexi_IRF1",
+      "papalexi_IFNGR1"
+    ],
+    "papalexi_CAV1": [
+      "papalexi_IFNGR1",
+      "papalexi_MARCH8",
+      "papalexi_STAT2"
+    ],
+    "papalexi_PDL1": [
+      "papalexi_IRF1",
+      "papalexi_IFNGR1",
+      "papalexi_STAT2"
+    ],
+    "sciplex_BMS": [
+      "sciplex_Dex",
+      "sciplex_Nutlin",
+      "sciplex_SAHA"
+    ],
+    "sciplex_Dex": [
+      "sciplex_BMS",
+      "sciplex_Nutlin",
+      "sciplex_SAHA"
+    ],
+    "sciplex_Nutlin": [
+      "sciplex_SAHA",
+      "sciplex_BMS",
+      "sciplex_Dex"
+    ],
+    "sciplex_SAHA": [
+      "sciplex_BMS",
+      "sciplex_Dex",
+      "sciplex_Nutlin"
+    ]
+  },
+  "meta": {
+    "model": "claude-sonnet-5",
+    "n_perturbations": 13,
+    "note": "Blind claude_neighbors arm for the leave-one-out self-audit: Claude picked each held-out perturbation's neighbors from the rest of the atlas WITHOUT seeing any signature. Precomputed once (deployment cannot make API calls per boot)."
+  }
+}

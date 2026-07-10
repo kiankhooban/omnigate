@@ -1,4 +1,5 @@
 import { usePredict, type PredictStatus } from '../state/usePredict'
+import AuditPanel from './AuditPanel'
 import PredictionCard from './PredictionCard'
 
 function headline(status: PredictStatus): string {
@@ -98,6 +99,14 @@ function PredictScreen() {
       {status === 'error' && <PredictErrorPanel message={error ?? `Could not predict "${query ?? ''}".`} />}
 
       {status === 'done' && prediction && <PredictionCard prediction={prediction} />}
+
+      {/* Task C5: the self-audit trust centerpiece, at the bottom of every
+          Predict screen state (loading/error/done) -- it backs "why trust
+          this prediction" independent of whether THIS query's prediction
+          succeeded. AuditPanel triggers its own useAudit().load() on
+          mount; that load is idempotent/cached (module-level fetch-once),
+          so it never refetches across repeated predictions. */}
+      <AuditPanel />
     </div>
   )
 }

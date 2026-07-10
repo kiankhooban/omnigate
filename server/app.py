@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+import audit_api
 import engine
 import predict
 from datasets import list_datasets
@@ -136,3 +137,18 @@ def post_predict(body: PredictRequest):
 
     client = Anthropic(api_key=key)
     return predict.predict(client, body.query)
+
+
+@app.get("/api/audit")
+def get_audit():
+    """Task C5: the full 3-arm leave-one-out self-audit (random_neighbors
+    floor, claude_neighbors deployed pipeline, cosine_neighbors oracle
+    ceiling, shuffle_baseline, arm_difference_ci) -- audit_api.AUDIT is
+    computed ONCE at import from the committed atlas.json + audit_claude.json
+    artifact, so this route is key-free and makes no network call. If the
+    artifact was never precomputed, audit_api.AUDIT is None and this
+    returns an honest 503 rather than a fabricated audit.
+    """
+    if audit_api.AUDIT is None:
+        raise HTTPException(status_code=503, detail="self-audit artifact not precomputed")
+    return audit_api.AUDIT
