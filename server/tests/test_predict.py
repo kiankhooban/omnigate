@@ -219,6 +219,61 @@ def test_predict_malformed_json_from_claude_is_honest_failure_not_a_crash(atlas,
     assert result["de_genes"] == []
 
 
+def test_predict_malformed_decision_json_is_honest_failure_not_a_crash(atlas, audit):
+    """Analog selection succeeds (valid analogs, real computed blend), but
+    the SECOND Claude call (decision layer) returns malformed JSON. predict()
+    must still return the full valid schema: computed fields (de_genes,
+    confidence, analogs) intact, mechanism/novelty/worth_testing falling
+    back to empty/fallback values, no crash."""
+    client = FakeClient([_selection_response(["A", "A_near"]), "not valid json at all"])
+
+    result = predict.predict(client, "what if I knock out A?", atlas=atlas, audit=audit)
+
+    assert result["status"] == "predicted"
+    assert {a["id"] for a in result["analogs"]} == {"A", "A_near"}
+    assert result["de_genes"] != []
+    assert result["mechanism"] == ""
+    assert result["novelty"] == ""
+    assert result["worth_testing"] == {"verdict": "", "reason": ""}
+    assert len(client.calls) == 2
+
+
+# --- tests: analog-selection targets/type schema validation ------------------
+
+
+def test_predict_coerces_bare_string_targets_to_list(atlas, audit):
+    client = FakeClient([
+        _selection_response(["A", "A_near"], targets="A"),
+        DECISION_RESPONSE,
+    ])
+
+    result = predict.predict(client, "what if I knock out A?", atlas=atlas, audit=audit)
+
+    assert result["targets"] == ["A"]
+
+
+def test_predict_defaults_non_list_non_string_targets_to_empty_list(atlas, audit):
+    client = FakeClient([
+        _selection_response(["A", "A_near"], targets={"bad": "shape"}),
+        DECISION_RESPONSE,
+    ])
+
+    result = predict.predict(client, "what if I knock out A?", atlas=atlas, audit=audit)
+
+    assert result["targets"] == []
+
+
+def test_predict_defaults_out_of_enum_type_to_gene_ko(atlas, audit):
+    client = FakeClient([
+        _selection_response(["A", "A_near"], ptype="not_a_real_type"),
+        DECISION_RESPONSE,
+    ])
+
+    result = predict.predict(client, "what if I knock out A?", atlas=atlas, audit=audit)
+
+    assert result["type"] == "gene_ko"
+
+
 # --- tests: return-schema shape ----------------------------------------------
 
 

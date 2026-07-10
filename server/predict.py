@@ -366,8 +366,18 @@ def predict(client, query: str, atlas: dict | None = None, audit: dict | None = 
     except ValueError:
         selection = {}
 
-    targets = selection.get("targets") or []
-    ptype = selection.get("type") or "gene_ko"
+    raw_targets = selection.get("targets")
+    if isinstance(raw_targets, str):
+        targets = [raw_targets]
+    elif isinstance(raw_targets, list):
+        targets = raw_targets
+    else:
+        targets = []
+
+    ptype = selection.get("type")
+    if ptype not in ("gene_ko", "drug"):
+        ptype = "gene_ko"
+
     raw_analogs = selection.get("analogs") or []
 
     valid = [
@@ -408,6 +418,14 @@ def predict(client, query: str, atlas: dict | None = None, audit: dict | None = 
         f"[{labels}]. Predicted, not measured."
     )
 
+    worth_testing = decision.get("worth_testing")
+    if not (
+        isinstance(worth_testing, dict)
+        and isinstance(worth_testing.get("verdict"), str)
+        and isinstance(worth_testing.get("reason"), str)
+    ):
+        worth_testing = {"verdict": "", "reason": ""}
+
     return {
         "status": "predicted",
         "query": query,
@@ -425,9 +443,9 @@ def predict(client, query: str, atlas: dict | None = None, audit: dict | None = 
             }
             for a in valid
         ],
-        "mechanism": decision.get("mechanism", ""),
-        "novelty": decision.get("novelty", ""),
-        "worth_testing": decision.get("worth_testing") or {"verdict": "", "reason": ""},
+        "mechanism": str(decision.get("mechanism") or ""),
+        "novelty": str(decision.get("novelty") or ""),
+        "worth_testing": worth_testing,
         "provenance": provenance,
         "audit": _domain_audit_summary(audit, modal_domain, perturbations),
         "analog_similarity": analog_similarity,
