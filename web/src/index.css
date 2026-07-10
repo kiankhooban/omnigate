@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Display serif: ITC Garamond Std Light Narrow -- the exact IWC reference
+   face (narrow, high-contrast old-style serif with restrained serifs).
+   Self-hosted, single Light weight; woff first with otf fallback. */
+@font-face {
+  font-family: 'ITC Garamond Narrow';
+  src:
+    url('./fonts/itc-garamond-light-narrow.woff') format('woff'),
+    url('./fonts/itc-garamond-light-narrow.otf') format('opentype');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* Color (OKLCH) -- from docs/DESIGN.md "Color (OKLCH)". Light theme only. */
   --bg: oklch(0.965 0.012 240); /* powder near-white page */
@@ -61,17 +74,22 @@
 /* relaxed on the owner's "make it identical to IWC" instruction.      */
 /* ------------------------------------------------------------------ */
 
-/* Cormorant is an elegant, high-contrast serif (Canela-like). Keep tracking
-   minimal so the refined letterforms breathe; weight comes from font-weight
-   utilities. */
+/* ITC Garamond Light Narrow is a narrow, high-contrast old-style serif. It
+   ships one Light weight, so kill weight synthesis: faux-bold destroys the
+   refined thin strokes that make the IWC headlines elegant. Keep the light
+   weight and let scale carry the impact. */
 .font-display {
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-synthesis: none;
 }
-/* Uppercase editorial headlines (the IWC caps move). Cormorant caps are
-   elegant; a touch of positive tracking opens the counters. */
+/* Uppercase editorial headlines (the IWC caps move). Narrow Garamond caps
+   need a touch of positive tracking so the tight letters breathe. */
 .display-caps {
   text-transform: uppercase;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+  font-synthesis: none;
 }
 
 /* Frosted glass panels (IWC's floating cards). Translucent powder fill +
