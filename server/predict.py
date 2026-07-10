@@ -52,6 +52,12 @@ LOO_K = 3
 # convention of 25 entries per perturbation (server/atlas.json, Task C1).
 DE_GENES_N = 25
 
+# The clip cap used by predict_core.clip_signature (its default). Genes whose
+# blended value sits AT this cap are denominator-blowup artifacts (near-zero
+# control mean in a low-expression locus), not trustworthy effect sizes, so
+# they are dropped from the reported de_genes. See _top_de_genes.
+CLIP_CAP = 10.0
+
 # --- confidence thresholds (documented here since C4 renders confidence.reason) ---
 # Coherence = mean pairwise cosine_similarity among the chosen analogs'
 # CLIPPED signatures. >=0.5 counts as strong mutual agreement; <0.2 counts
@@ -185,13 +191,40 @@ def _decision_layer(client, query: str, analog_ctx: list[dict], de_genes: list[d
     return _extract_json(raw)
 
 
-def _top_de_genes(vector: np.ndarray, shared_genes: list[str], n: int) -> list[dict]:
+def _top_de_genes(
+    vector: np.ndarray,
+    shared_genes: list[str],
+    n: int,
+    candidate_genes: set[str] | None = None,
+) -> list[dict]:
     """Top-n genes of the (already blended+clipped) vector by |value|,
     mapped to shared_genes symbols and split up/down by sign. Ties broken
-    by index (stable sort) for determinism, same convention as
-    predict_core._top_n_indices. n is clamped to len(vector)."""
-    n = min(n, len(vector))
-    order = np.argsort(-np.abs(vector), kind="stable")[:n]
+    by index for determinism.
+
+    When ``candidate_genes`` is given, the ranking is RESTRICTED to that
+    pool (the union of the chosen analogs' significance-QC-filtered
+    top_up/top_down symbols) and clip-saturated genes are dropped. This is
+    the deployed path and it matters: the raw blended vector is dominated by
+    ~130+ genes pinned at the ±CLIP_CAP clip cap -- denominator-blowup
+    artifacts in low-expression loci (antisense/accession genes) whose true
+    log2FC is unknowable. Ranking the raw vector by |value| therefore
+    surfaces an alphabetical wall of ±10 junk and buries the real DE signal
+    (e.g. MX1/CXCL10/HLA genes at |1-2|). The analogs' own top_up/top_down
+    are the real, significant, RPL/RPS/MT--filtered DE genes, so ranking
+    within that pool (and dropping anything still at the cap) surfaces
+    biology, not artifacts. Falls back to the full-vector ranking when no
+    pool is available (e.g. synthetic atlases without top_up/top_down)."""
+    if candidate_genes:
+        idx_of = {g: i for i, g in enumerate(shared_genes)}
+        cand = [idx_of[g] for g in candidate_genes if g in idx_of]
+        # Drop clip-saturated (unreliable outlier) genes, then rank by
+        # |value| with a deterministic index tie-break.
+        cand = [i for i in cand if abs(vector[i]) < CLIP_CAP - 1e-6]
+        cand.sort(key=lambda i: (-abs(vector[i]), i))
+        order: list[int] = cand[:n]
+    else:
+        m = min(n, len(vector))
+        order = list(np.argsort(-np.abs(vector), kind="stable")[:m])
     return [
         {
             "gene": shared_genes[i],
@@ -389,7 +422,15 @@ def predict(client, query: str, atlas: dict | None = None, audit: dict | None = 
         return _honest_failure(query, targets, ptype, audit, perturbations)
 
     blended = blend([by_id[a["id"]]["signature"] for a in valid])
-    de_genes = _top_de_genes(blended, shared_genes, DE_GENES_N)
+    # Rank de_genes within the chosen analogs' real significant-DE genes
+    # (top_up/top_down), not the raw 13.8k-gene vector, so clip-saturated
+    # low-expression artifacts do not bury the signal. See _top_de_genes.
+    candidate_genes = {
+        d["gene"]
+        for a in valid
+        for d in by_id[a["id"]].get("top_up", []) + by_id[a["id"]].get("top_down", [])
+    }
+    de_genes = _top_de_genes(blended, shared_genes, DE_GENES_N, candidate_genes)
     confidence, modal_domain = _confidence(valid, by_id, audit)
 
     clipped_blend = clip_signature(blended)

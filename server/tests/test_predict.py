@@ -136,6 +136,44 @@ def test_predict_de_genes_are_deterministic_blend_of_chosen_analogs(atlas, audit
     assert {a["id"] for a in result["analogs"]} == {"A", "A_near"}
 
 
+def test_predict_de_genes_rank_within_significant_pool_not_clip_saturated_junk(audit):
+    """Regression (2026-07-10 live test): the DE chart showed the same
+    alphabetical wall of ±10 genes for every query. Root cause: the raw
+    blended vector has ~130+ genes pinned at the clip cap (denominator-blowup
+    artifacts in low-expression loci), so ranking the full vector by |value|
+    surfaced only that junk and buried real DE at |1-2|. Fix: rank within the
+    analogs' significant top_up/top_down pool and drop clip-saturated genes.
+    This atlas encodes both traps: JUNK (+10, OUTSIDE the pool) and
+    SAT_IN_POOL (+10, INSIDE the pool). Neither may appear; the real
+    lower-magnitude genes must."""
+    genes = ["JUNK", "REAL_DOWN", "REAL_UP", "SAT_IN_POOL", "FILLER"]
+    up = [{"gene": "REAL_UP", "log2fc": 3.0}, {"gene": "SAT_IN_POOL", "log2fc": 19.0}]
+    down = [{"gene": "REAL_DOWN", "log2fc": -4.0}]
+    perts = [
+        {"id": "P1", "label": "P1 KO", "type": "gene_ko", "domain": "d1",
+         "cell_line": "X", "targets": ["P1"],
+         "signature": [19.0, -4.0, 3.0, 19.0, 0.5], "top_up": up, "top_down": down},
+        {"id": "P2", "label": "P2 KO", "type": "gene_ko", "domain": "d1",
+         "cell_line": "X", "targets": ["P2"],
+         "signature": [18.0, -4.2, 3.1, 18.0, 0.4], "top_up": up, "top_down": down},
+    ]
+    mini = {"shared_genes": genes, "perturbations": perts, "meta": {}}
+    client = FakeClient([_selection_response(["P1", "P2"], targets="P1"), DECISION_RESPONSE])
+
+    result = predict.predict(client, "knock out P1?", atlas=mini, audit=audit)
+
+    reported = [g["gene"] for g in result["de_genes"]]
+    # The +10-saturated genes are excluded whether or not they are in the pool.
+    assert "JUNK" not in reported          # outside the significant pool
+    assert "SAT_IN_POOL" not in reported   # in the pool but clip-saturated -> dropped
+    # Real signal surfaces, ranked by |blend|, correct directions.
+    assert reported == ["REAL_DOWN", "REAL_UP"]
+    assert result["de_genes"][0]["direction"] == "down"
+    assert result["de_genes"][1]["direction"] == "up"
+    # Nothing reported sits at the clip cap.
+    assert all(g["score"] < predict.CLIP_CAP for g in result["de_genes"])
+
+
 def test_predict_high_confidence_when_within_domain_and_high_coherence(atlas, audit):
     client = FakeClient([_selection_response(["A", "A_near"]), DECISION_RESPONSE])
 
