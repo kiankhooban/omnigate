@@ -27,6 +27,22 @@ export interface ControlState {
   failedReason?: string
 }
 
+/** A single completed turn in the refine thread: one full analysis (its own
+ * code stream, result/figure/interpretation, control, and honest-failure
+ * path). See `snapshotActiveTurn` for how the active turn (still living in
+ * the flat state fields below) is converted into one of these. */
+export interface Turn {
+  question: string
+  code: string
+  attempts: number
+  result: Record<string, unknown> | null
+  figureB64: string | null
+  interpretation: string | null
+  control: ControlState
+  phase: Phase
+  error: string | null
+}
+
 export interface OmniState {
   phase: Phase
   code: string
@@ -42,8 +58,14 @@ export interface OmniState {
    * them separately. Not part of the SSE event contract. */
   datasetId: string | null
   question: string | null
+  /** Completed PRIOR turns only -- the active (in-flight or most recently
+   * finished) turn lives in the flat fields above, not here. `[]` for a
+   * fresh single-run session. The full visible thread is
+   * `[...turns, snapshotActiveTurn(state)]`. */
+  turns: Turn[]
 
   run: (datasetId: string, question: string) => void
+  refine: (instruction: string) => void
   reset: () => void
   handleEvent: (event: AnalyzeEvent) => void
 }
@@ -59,6 +81,7 @@ interface DataFields {
   error: string | null
   datasetId: string | null
   question: string | null
+  turns: Turn[]
 }
 
 function initialData(): DataFields {
@@ -73,6 +96,24 @@ function initialData(): DataFields {
     error: null,
     datasetId: null,
     question: null,
+    turns: [],
+  }
+}
+
+/** Picks the 9 turn fields off the flat state to snapshot the current
+ * active turn as a `Turn`, e.g. when `refine()` files it into `turns` or
+ * when a caller (F3's thread UI) wants to render `[...turns, active]`. */
+export function snapshotActiveTurn(s: OmniState): Turn {
+  return {
+    question: s.question ?? '',
+    code: s.code,
+    attempts: s.attempts,
+    result: s.result,
+    figureB64: s.figureB64,
+    interpretation: s.interpretation,
+    control: s.control,
+    phase: s.phase,
+    error: s.error,
   }
 }
 
@@ -139,11 +180,40 @@ export const useOmni = create<OmniState>((set, get) => ({
 
   run: (datasetId, question) => {
     activeHandle?.abort()
+    // initialData() includes turns: [], so this also starts a fresh thread.
     set({ ...initialData(), datasetId, question })
     activeHandle = analyze(datasetId, question, {
       onEvent: (event) => get().handleEvent(event),
       onError: (err) => set({ phase: 'failed', error: err.message }),
     })
+  },
+
+  refine: (instruction) => {
+    const s = get()
+    // refine() only continues an existing session; a fresh session has no
+    // dataset to refine against yet.
+    if (s.datasetId === null) return
+
+    activeHandle?.abort()
+
+    const active = snapshotActiveTurn(s)
+    // History sent to the backend: every turn so far (prior + the one just
+    // finished) that has a computed result, oldest first. The backend caps
+    // this to the last 4 turns -- do not re-cap here.
+    const history = [...s.turns, active]
+      .filter((t) => t.result !== null)
+      .map((t) => ({ question: t.question, code: t.code, result: t.result! }))
+
+    set({ ...initialData(), datasetId: s.datasetId, question: instruction, turns: [...s.turns, active] })
+    activeHandle = analyze(
+      s.datasetId,
+      instruction,
+      {
+        onEvent: (event) => get().handleEvent(event),
+        onError: (err) => set({ phase: 'failed', error: err.message }),
+      },
+      history,
+    )
   },
 
   reset: () => {
