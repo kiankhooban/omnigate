@@ -76,7 +76,7 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
   }
 
   return (
-    <div className="flex w-full flex-col items-center gap-2">
+    <div className="flex w-full flex-col items-start gap-2">
       <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">Dataset</p>
       <div
         role="radiogroup"

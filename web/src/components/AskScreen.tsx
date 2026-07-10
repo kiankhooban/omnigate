@@ -101,25 +101,28 @@ function AskScreen() {
   }
 
   return (
-    <div className="relative flex w-full max-w-3xl flex-col items-center gap-9">
-      {/* Hero: light Fraunces caps directly on the navy ground. The literal
-          text stays lowercase (display-caps uppercases it in CSS) so the
-          accessible name / tests read "what do you want to know?" unchanged. */}
-      <div className="animate-headline flex flex-col items-center gap-4 text-center">
+    <div className="relative flex w-full max-w-4xl flex-col items-start gap-9">
+      {/* Hero: light ITC Garamond caps on the aurora, left-aligned on a strong
+          editorial axis (IWC pushes headlines off dead-center, leaving open
+          negative space to the right). The literal text stays lowercase
+          (display-caps uppercases it in CSS) so the accessible name / tests
+          read "what do you want to know?" unchanged. */}
+      <div className="animate-headline flex flex-col items-start gap-4 text-left">
         <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
           <span className="accent-on-navy">01</span>
           <span className="mx-2 opacity-50">/</span>
           OmniGate · ask your data
         </p>
-        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] font-medium leading-[0.94]">
+        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] font-medium leading-[0.92]">
           what do you want to know?
         </h1>
         <p className="font-marker text-2xl leading-none on-navy-muted">ask your real data anything</p>
       </div>
 
-      {/* Command area: light/frosted panels floating on the navy. */}
+      {/* Command area: light/frosted panels floating on the aurora, left-aligned
+          to the same editorial axis as the hero. */}
       <form
-        className="animate-enter flex w-full max-w-2xl flex-col items-center gap-6"
+        className="animate-enter flex w-full max-w-2xl flex-col items-start gap-6"
         style={{ animationDelay: '160ms' }}
         onSubmit={handleSubmit}
       >

@@ -40,16 +40,17 @@ function PredictInput() {
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-col items-center gap-8">
-      {/* Light Prata caps hero on the aurora ground, matching AskScreen. The
-          literal text stays lowercase for the accessible name / tests. */}
-      <div className="animate-headline flex flex-col items-center gap-4 text-center">
+    <div className="flex w-full max-w-4xl flex-col items-start gap-8">
+      {/* Light ITC Garamond caps hero on the aurora, left-aligned on the same
+          editorial axis as AskScreen. The literal text stays lowercase for the
+          accessible name / tests. */}
+      <div className="animate-headline flex flex-col items-start gap-4 text-left">
         <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
           <span className="accent-on-navy">02</span>
           <span className="mx-2 opacity-50">/</span>
           OmniGate · predict &amp; audit
         </p>
-        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] leading-[0.94]">
+        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] leading-[0.92]">
           what if you perturb...?
         </h1>
         {/* Purpose line: users landed here with no idea what Predict does. */}
@@ -61,7 +62,7 @@ function PredictInput() {
       </div>
 
       <form
-        className="animate-enter flex w-full max-w-2xl flex-col items-center gap-5"
+        className="animate-enter flex w-full max-w-2xl flex-col items-start gap-5"
         style={{ animationDelay: '160ms' }}
         onSubmit={handleSubmit}
       >

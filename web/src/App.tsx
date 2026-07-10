@@ -27,7 +27,7 @@ function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: 
     <div
       role="radiogroup"
       aria-label="Mode"
-      className="frost mb-8 inline-flex items-center gap-1 rounded-full p-1"
+      className="frost inline-flex items-center gap-1 rounded-full p-1"
     >
       {options.map((opt) => {
         const selected = opt.id === mode
@@ -67,8 +67,16 @@ function FrontDoor() {
     <div className="bg-aurora-base relative min-h-[100dvh] w-full overflow-hidden">
       {/* Soft luminous aurora gradient mesh (IWC's hero), slowly drifting. */}
       <AuroraBackground />
-      <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col items-center justify-center px-6 py-16">
+      {/* Top bar: wordmark left, mode toggle right -- IWC frames its hero with a
+          logo mark and a MENU control on the same top axis. */}
+      <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-content items-center justify-between px-6 py-6 sm:px-10">
+        <span className="font-display on-navy text-2xl leading-none tracking-[0.02em]">OmniGate</span>
         <ModeToggle mode={mode} onChange={setMode} />
+      </header>
+      {/* Content is deliberately NOT centered: AskScreen/PredictInput are
+          left-aligned (max-w-4xl, items-start) so the headline sits on a strong
+          left editorial axis with open negative space to the right. */}
+      <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col justify-center px-6 py-28 sm:px-10">
         {mode === 'analyze' ? <AskScreen /> : <PredictInput />}
       </div>
     </div>
