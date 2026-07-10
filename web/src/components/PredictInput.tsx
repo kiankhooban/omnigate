@@ -40,8 +40,8 @@ function PredictInput() {
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-col items-center gap-9">
-      {/* Light Fraunces caps hero on the navy ground, matching AskScreen. The
+    <div className="flex w-full max-w-3xl flex-col items-center gap-8">
+      {/* Light Prata caps hero on the aurora ground, matching AskScreen. The
           literal text stays lowercase for the accessible name / tests. */}
       <div className="animate-headline flex flex-col items-center gap-4 text-center">
         <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
@@ -49,14 +49,19 @@ function PredictInput() {
           <span className="mx-2 opacity-50">/</span>
           OmniGate · predict &amp; audit
         </p>
-        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] font-medium leading-[0.94]">
+        <h1 className="display-caps on-navy font-display text-[clamp(3rem,8vw,5.5rem)] leading-[0.94]">
           what if you perturb...?
         </h1>
-        <p className="font-marker text-2xl leading-none on-navy-muted">predicted from real neighbours</p>
+        {/* Purpose line: users landed here with no idea what Predict does. */}
+        <p className="max-w-xl font-sans text-[15px] leading-relaxed on-navy-muted">
+          Name a knockout or drug OmniGate has never measured. It predicts the effect by blending
+          real expression signatures from the closest perturbations it <em className="not-italic accent-on-navy">has</em> measured,
+          then shows how well that method holds up.
+        </p>
       </div>
 
       <form
-        className="animate-enter flex w-full max-w-2xl flex-col items-center gap-6"
+        className="animate-enter flex w-full max-w-2xl flex-col items-center gap-5"
         style={{ animationDelay: '160ms' }}
         onSubmit={handleSubmit}
       >
@@ -72,6 +77,21 @@ function PredictInput() {
             placeholder="e.g. knock out JAK1"
             className="w-full bg-transparent font-sans text-base text-ink placeholder:text-faint focus:outline-none"
           />
+        </div>
+
+        {/* Example prompts so users know what to type. */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="font-sans text-[11px] uppercase tracking-[0.14em] on-navy-faint">Try</span>
+          {['knock out JAK1', 'knock out STAT1', 'add dexamethasone'].map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              onClick={() => setQuery(ex)}
+              className="frost rounded-full px-3.5 py-1.5 font-sans text-[13px] text-ink-strong transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              {ex}
+            </button>
+          ))}
         </div>
 
         <button

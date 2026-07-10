@@ -76,41 +76,44 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
   }
 
   return (
-    <div
-      role="radiogroup"
-      aria-label="Dataset"
-      className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 p-1"
-    >
-      {datasets.map((d) => {
-        const selected = d.id === value
-        return (
-          <label
-            key={d.id}
-            className={`group relative flex cursor-pointer flex-col items-start rounded-full px-4 py-1.5 transition-colors duration-150 ease-out ${
-              selected ? 'bg-surface text-ink-strong' : 'text-muted hover:text-ink'
-            }`}
-          >
-            <input
-              type="radio"
-              name="dataset"
-              value={d.id}
-              checked={selected}
-              onChange={() => onChange(d.id)}
-              className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-            <span className="text-sm leading-tight">{d.label}</span>
-            {/* sr-only separator: visually the cell type sits on its own line
-                (flex-col), but the accessible name is the label's flattened
-                text content, so without a separator screen readers announce
-                "PapalexiTHP-1 monocytes" run together. */}
-            <span className="sr-only">, </span>
-            <span className="font-sans text-[11px] uppercase tracking-[0.06em] text-faint">
-              {d.cell_type}
-            </span>
-            <span className="pointer-events-none absolute inset-0 rounded-full ring-focus-ring ring-offset-2 ring-offset-bg peer-focus-visible:ring-2" />
-          </label>
-        )
-      })}
+    <div className="flex w-full flex-col items-center gap-2">
+      <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">Dataset</p>
+      <div
+        role="radiogroup"
+        aria-label="Dataset"
+        className="frost grid w-full grid-cols-3 gap-1 rounded-2xl p-1"
+      >
+        {datasets.map((d) => {
+          const selected = d.id === value
+          return (
+            <label
+              key={d.id}
+              className={`relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 text-center transition-colors duration-150 ease-out ${
+                selected
+                  ? 'bg-surface text-ink-strong shadow-[0_6px_18px_-10px_oklch(0.2_0.1_265_/_0.5)]'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              <input
+                type="radio"
+                name="dataset"
+                value={d.id}
+                checked={selected}
+                onChange={() => onChange(d.id)}
+                className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+              <span className="font-sans text-[13px] font-medium leading-tight">{d.label}</span>
+              {/* sr-only separator so screen readers don't run the label and
+                  cell type together ("PapalexiTHP-1 monocytes"). */}
+              <span className="sr-only">, </span>
+              <span className="font-sans text-[10px] uppercase tracking-[0.08em] text-faint">
+                {d.cell_type}
+              </span>
+              <span className="pointer-events-none absolute inset-0 rounded-xl ring-focus-ring ring-offset-1 ring-offset-transparent peer-focus-visible:ring-2" />
+            </label>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -2,9 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 // Offline fonts (fontsource, bundled -- no network at runtime).
-// Display serif: Cormorant (elegant high-contrast serif) to match the IWC
-// reference's refined Canela-like headlines.
-import '@fontsource-variable/cormorant/index.css'
+// Display serif: Prata (elegant high-contrast Didone) to match the IWC
+// reference's refined luxury headlines.
+import '@fontsource/prata/400.css'
 // Body / UI sans
 import '@fontsource-variable/inter/index.css'
 // Data / code mono
