@@ -17,19 +17,26 @@
 - Real data only. Predicted content is always badged PREDICTED and names its analogs + the audit number. Never present a computed prediction as a measurement.
 - Reuse, don't rebuild, the sibling design assets (see "Asset reuse" below).
 
+## AMENDMENT 2026-07-09 (BINDING — supersedes conflicting text below)
+The adamson integrity gate was RUN against the real local files and adamson is DROPPED from the atlas. Verified findings (owner-approved decision, do not relitigate):
+- In `AdamsonWeissman2016_GSM2406675_10X001.h5ad`, `obs.perturbation=='*'` is only **6 cells** and is the Weissman-lab multiplet / ambiguous-guide QC-fail token (`!= '*'` is the standard *remove-multiplets* filter), NOT the non-targeting control. `obs.nperts` is `2` for 5,752 / 5,768 cells; `nperts==1` is only **6 cells**, so the spec's "filter `nperts==1`" is impossible. No `control`/`ntc` column exists. The only control candidate (`'62(mod)_pBA581'`) is inference, not sourced. Sourced research + direct file inspection, 2026-07-09.
+- Per the gate ("if unverifiable, do NOT ship adamson"), **adamson is EXCLUDED from the prediction atlas.** It remains a normal queryable analysis dataset in `datasets.py` (unchanged). This affects Phase C's atlas ONLY.
+- **The atlas = papalexi + sciplex only: ~13 perturbations, ALL with verified controls.** LOO audit runs at **n~13** (not 21); report a bootstrap CI / permutation p on the arm difference (wider CI at n~13 is expected and honest). `claude_neighbors` precompute = ~13 API calls (not 21). Everywhere the text below says "~21" or "3 datasets", read "~13" and "2 datasets".
+- "We include only perturbations with source-verified controls" is a STRENGTH to state in the audit panel, not a gap to hide.
+
 ## Method (what the code computes)
 
-### The atlas
-~21 real perturbations (10 + 7 + 4) from the FULL h5ad files (NOT the subsets — the subsets only have the 6 originally-chosen perturbations). Corrected against the real files 2026-07-08 (handover directive item 5):
-- `PapalexiSatija2021_eccite_arrayed_RNA.h5ad` — 10 immune KOs (ATF2, CAV1, ETV7, IFNGR1, IFNGR2, IRF1, IRF7, MARCH8, PDL1, STAT2) plus `control`, THP-1.
-- `AdamsonWeissman2016...h5ad` — **7** UPR CRISPRi KDs, K562. WARNING: the real `obs.perturbation` is NOT as originally documented. Values: `['*', '62(mod)_pBA581', 'BHLHE40_pDS258', 'CREB1_pDS269', 'DDIT3_pDS263', 'EP300_pDS268', 'SNAI1_pDS266', 'SPI1_pDS255', 'ZNF326_pDS262', 'nan']`: 7 gene-named knockdowns, NO `control` label, gene symbols carry `_pDSxxx` plasmid suffixes, `nan` rows exist, and `obs.nperts` takes {0,1,2} (some cells carry two perturbations). C1 MUST: strip the `_pDSxxx` suffix to recover symbols; resolve the control against scPerturb documentation rather than guessing (`*` is the likely control, `62(mod)_pBA581` is a construct not a gene); drop `nan`; filter to `nperts == 1`.
-- `SrivatsanTrapnell2020_sciplex2.h5ad` (145 MB, present at `~/Desktop/cell-sandbox/data/raw/`) — 4 drugs, A549. `obs.perturbation`: BMS, Dex, Nutlin, SAHA, control; `obs.dose_value` has 8 values plus `nan` (pick one representative dose each, or keep dose as a tag).
-- Shared gene space is confirmed FINE (no ENSEMBL mismatch): intersection across the three is **13,931** symbols, **13,819** after dropping `RPL*`/`RPS*`/`MT-`. All symbol-namespaced.
+### The atlas (AMENDED: 2 datasets, ~13 perturbations, verified controls only)
+Real perturbations from the FULL h5ad files (NOT the subsets — the subsets only have the 6 originally-chosen perturbations):
+- `PapalexiSatija2021_eccite_arrayed_RNA.h5ad` — THP-1 immune KOs. Control = `obs.perturbation=='control'` (2,009 cells; guide_ids NTg5/NTg7). Usable KOs (QC: enough cells for a stable signature): ETV7, IRF1, ATF2, IRF7, MARCH8, IFNGR1, STAT2, CAV1, PDL1 = **9 KOs**. DROP `IFNGR2` (only 4 cells). Domain=interferon, cell_line=THP-1.
+- `SrivatsanTrapnell2020_sciplex2.h5ad` (present at `~/Desktop/cell-sandbox/data/raw/`) — A549 drugs. `obs.perturbation`: BMS, Dex, Nutlin, SAHA, control (529 cells). `obs.dose_value` has 8 values {0,0.1,0.5,1,5,10,50,100}; control is `perturbation=='control'` (and `dose_value==0` is vehicle). Pick one representative (high) dose per drug for its signature, or aggregate across dose; keep dose as a tag. **4 drugs**. Domain=drug, cell_line=A549.
+- `AdamsonWeissman2016...h5ad` — **EXCLUDED from the atlas** (see amendment above). Do not build atlas entries from it.
+- Shared gene space (AMENDED): intersection across the **two** included datasets (papalexi ∩ sciplex), minus `RPL*`/`RPS*`/`MT-`. Recompute the exact count in C1 (the old 13,931 was across three files); assert it is non-empty and symbol-namespaced. papalexi is symbol-namespaced (16,826 genes), sciplex is symbol-namespaced (58,347 genes).
 
-NOTE: the full files are the large `*.h5ad` in `~/Desktop/cell-sandbox/data/raw/` (already downloaded there). Copy the three full files into OmniGate `data/raw/` (they are gitignored). The atlas builder reads them.
+NOTE: the full files are the large `*.h5ad` in `~/Desktop/cell-sandbox/data/raw/` (already downloaded there). Copy the TWO included full files (papalexi, sciplex) into OmniGate `data/raw/` (they are gitignored). The atlas builder reads them. (adamson full file: not copied, excluded per amendment.)
 
-Each atlas entry: `{id, label, type (gene_ko|drug), domain (interferon|upr|drug), cell_line, targets[], n_cells, signature (log2FC over the SHARED gene space), top_up[], top_down[]}`.
-Shared gene space = intersection of measured genes across the three datasets, minus RPL/RPS/MT- (same QC as `build_perturbations.py` in the sibling repo). Compute DE with `sc.tl.rank_genes_groups` (Wilcoxon, perturbed vs that dataset's control), same as the sibling pipeline.
+Each atlas entry: `{id, label, type (gene_ko|drug), domain (interferon|drug), cell_line, targets[], n_cells, signature (log2FC over the SHARED gene space), top_up[], top_down[]}`.
+Shared gene space = intersection of measured genes across the TWO included datasets, minus RPL/RPS/MT- (same QC as `build_perturbations.py` in the sibling repo). Compute DE with `sc.tl.rank_genes_groups` (Wilcoxon, perturbed vs that dataset's `control` group), same as the sibling pipeline.
 
 ### Prediction (deployment, novel query)
 1. Claude maps the query (e.g. "knock out JAK1") to structured targets + type, and proposes the k (=3-5) most analogous atlas perturbations WITH reasons (this is the one generative step; it is biological analogy, which Claude is good at).
@@ -46,7 +53,7 @@ Leave-one-out over the atlas: for each perturbation, hold it out, select its k n
 - **`cosine_neighbors`**: the existing arm. It uses the held-out signature, so it is an ORACLE CEILING (label it so in the UI, not as performance).
 Keep the shuffle-gene-labels baseline too; it answers a different, still-useful question (is the overlap metric nontrivial). Deployment neighbor-selection matches the `claude_neighbors` arm, so the audit now bounds the ACTUAL pipeline, not just the blend.
 
-Two operational notes: (1) `claude_neighbors` needs ~21 API calls, so precompute it once into a committed JSON artifact (C5's `GET /api/audit` is precomputed at startup and cannot make API calls per boot). (2) With n ~ 21, report a bootstrap confidence interval or a permutation p-value on the DIFFERENCE BETWEEN ARMS. Do not claim significance from a bare point estimate.
+Two operational notes: (1) `claude_neighbors` needs ~13 API calls (atlas amended to papalexi+sciplex), so precompute it once into a committed JSON artifact (C5's `GET /api/audit` is precomputed at startup and cannot make API calls per boot). (2) With n ~ 13 (atlas amended), report a bootstrap confidence interval or a permutation p-value on the DIFFERENCE BETWEEN ARMS. Do not claim significance from a bare point estimate.
 
 ## Asset reuse (from the paused sibling project `~/Desktop/cell-sandbox`)
 Lift and restyle these into OmniGate's `web/` (they already match the navy/powder design family):
@@ -57,12 +64,12 @@ Read them for structure; restyle to OmniGate's `docs/DESIGN.md`. Do not import c
 
 ## Tasks
 
-### Task C1: Atlas builder
+### Task C1: Atlas builder (AMENDED: papalexi + sciplex only, adamson excluded)
 **Files:** `server/atlas_build.py`, output `server/atlas.json` (or `.npz` + `.json` meta); `server/tests/test_atlas.py`.
-- [ ] Copy the three FULL h5ad files from `~/Desktop/cell-sandbox/data/raw/` into `data/raw/`.
-- [ ] For each of the ~21 perturbations: pull perturbed + that dataset's control (for adamson: strip `_pDSxxx` suffixes, resolve the control per scPerturb docs, drop `nan`, filter `nperts == 1`), normalize (total-count + log1p), `rank_genes_groups` (Wilcoxon), take log2FC over the shared gene space, record top up/down (QC-filtered). Tag domain + cell_line.
-- [ ] Write the atlas artifact (perturbation entries + the shared gene list).
-- [ ] Test: atlas has >= 20 perturbations; shared gene space non-empty; every entry has a signature vector of the right length and non-empty top_up/top_down; domains present.
+- [ ] Copy the TWO FULL h5ad files (`PapalexiSatija2021_eccite_arrayed_RNA.h5ad`, `SrivatsanTrapnell2020_sciplex2.h5ad`) from `~/Desktop/cell-sandbox/data/raw/` into `data/raw/` (gitignored). Do NOT copy or read the adamson file for the atlas.
+- [ ] For each of the ~13 perturbations (papalexi: 9 KOs vs `control`, dropping IFNGR2; sciplex: 4 drugs vs `control`): pull perturbed + that dataset's `perturbation=='control'` group, normalize (total-count + log1p), `rank_genes_groups` (Wilcoxon), take log2FC over the shared gene space, record top up/down (QC-filtered). Tag domain (interferon | drug) + cell_line (THP-1 | A549).
+- [ ] Write the atlas artifact (perturbation entries + the shared gene list). Each entry: `{id, label, type (gene_ko|drug), domain, cell_line, targets[], n_cells, signature (log2FC over shared genes), top_up[], top_down[]}`.
+- [ ] Test: atlas has >= 12 perturbations; both domains present; shared gene space non-empty; every entry has a signature vector of the right length and non-empty top_up/top_down; adamson/UPR is ABSENT.
 - [ ] Verify + commit.
 
 ### Task C2: Computed self-audit (leave-one-out) — pure, TDD
@@ -86,12 +93,12 @@ Read them for structure; restyle to OmniGate's `docs/DESIGN.md`. Do not import c
 
 ### Task C5: The self-audit panel (trust centerpiece)
 **Files:** `web/src/components/AuditPanel.tsx`; `GET /api/audit` (returns the C2 LOO summary, precomputed at startup).
-- [ ] A panel that shows the THREE arms on the same N ~ 21 held-out real perturbations: `claude_neighbors` (the deployed pipeline) vs `random_neighbors` (the floor) vs `cosine_neighbors` (labeled ORACLE CEILING, not performance), plus within-domain vs cross-domain and a small per-perturbation distribution. Lead with the honest claim: "Claude-picked neighbors recover X% of top DE genes on held-out perturbations, vs Y% by random selection" with the arm-difference CI/p. The `claude_neighbors` arm is precomputed into a committed JSON artifact (the ~21 API calls cannot run per boot); `GET /api/audit` serves it. This claude-vs-random gap is the claim no chatbot can make; make it prominent and honest.
+- [ ] A panel that shows the THREE arms on the same N ~ 13 held-out real perturbations: `claude_neighbors` (the deployed pipeline) vs `random_neighbors` (the floor) vs `cosine_neighbors` (labeled ORACLE CEILING, not performance), plus within-domain vs cross-domain and a small per-perturbation distribution. Lead with the honest claim: "Claude-picked neighbors recover X% of top DE genes on held-out perturbations, vs Y% by random selection" with the arm-difference CI/p. The `claude_neighbors` arm is precomputed into a committed JSON artifact (the ~21 API calls cannot run per boot); `GET /api/audit` serves it. This claude-vs-random gap is the claim no chatbot can make; make it prominent and honest.
 - [ ] Verify: the audit numbers render and match the backend; the caveat (cross-dataset, small atlas n ~ 21, extensible to full scPerturb) and the oracle-ceiling labeling are stated. Commit.
 
 ## Demo beat this enables
-"What happens if I knock out JAK1?" -> predicted interferon-down signature blended from the real IRF1/STAT2/IFNGR1 measurements, high confidence (dense interferon neighborhood), worth-testing verdict -> then the self-audit: "on ~21 held-out real perturbations, Claude-picked neighbors recover X% of top DE genes vs Y% by random selection" (with an oracle-ceiling arm shown for context). Computed, honest, and impossible for a plain chatbot to claim.
+"What happens if I knock out JAK1?" -> predicted interferon-down signature blended from the real IRF1/STAT2/IFNGR1 measurements, high confidence (dense interferon neighborhood), worth-testing verdict -> then the self-audit: "on ~13 held-out real perturbations, Claude-picked neighbors recover X% of top DE genes vs Y% by random selection" (with an oracle-ceiling arm shown for context). Computed, honest, and impossible for a plain chatbot to claim.
 
 ## Explicitly out of scope for Phase C
 - A learned model (GEARS/scGPT-style). The k-NN blend is deliberately simple, transparent, and honestly modest; that is the point.
-- Expanding beyond ~21 perturbations (note the method extends to full scPerturb; don't build it now). Do NOT download Replogle 2022 or scale the atlas; report a confidence interval on the arm-difference at n ~ 21 instead.
+- Expanding beyond the ~13 verified-control perturbations (note the method extends to full scPerturb; don't build it now). Do NOT download Replogle 2022 or scale the atlas; report a confidence interval on the arm-difference at n ~ 21 instead.
