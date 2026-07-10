@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import AskScreen from './components/AskScreen'
+import AuroraBackground from './components/AuroraBackground'
 import GlowField from './components/GlowField'
-import PointCloud from './components/PointCloud'
 import PredictInput from './components/PredictInput'
 import PredictScreen from './components/PredictScreen'
 import ResultScreen from './components/ResultScreen'
@@ -64,21 +64,9 @@ function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: 
 function FrontDoor() {
   const [mode, setMode] = useState<FrontDoorMode>('analyze')
   return (
-    <div className="bg-navy-ground relative min-h-[100dvh] w-full overflow-hidden">
-      <GlowField variant="navy" />
-      {/* The signature motif as the ground: a live cloud of REAL papalexi
-          cells in glowing light points, concentrated behind the hero and
-          faded lower so the command area stays clean. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[74%]"
-        style={{
-          maskImage: 'radial-gradient(ellipse 84% 72% at 50% 33%, black 44%, transparent 100%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 84% 72% at 50% 33%, black 44%, transparent 100%)',
-        }}
-      >
-        <PointCloud tone="light" className="h-full w-full" />
-      </div>
+    <div className="bg-aurora-base relative min-h-[100dvh] w-full overflow-hidden">
+      {/* Soft luminous aurora gradient mesh (IWC's hero), slowly drifting. */}
+      <AuroraBackground />
       <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col items-center justify-center px-6 py-16">
         <ModeToggle mode={mode} onChange={setMode} />
         {mode === 'analyze' ? <AskScreen /> : <PredictInput />}
@@ -151,7 +139,7 @@ function App() {
           <ResultScreen />
         </main>
       ) : (
-        <main className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col items-center justify-center px-6 text-center">
+        <main className="relative z-10">
           <FrontDoor />
         </main>
       )}

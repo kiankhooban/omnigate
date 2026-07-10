@@ -61,19 +61,17 @@
 /* relaxed on the owner's "make it identical to IWC" instruction.      */
 /* ------------------------------------------------------------------ */
 
-/* Fraunces is a high-contrast variable Didone. Drive the optical-size,
-   SOFT and WONK axes here so headlines get the display cut (max thick/thin
-   contrast); `wght` stays under the control of font-weight utilities. */
+/* Cormorant is an elegant, high-contrast serif (Canela-like). Keep tracking
+   minimal so the refined letterforms breathe; weight comes from font-weight
+   utilities. */
 .font-display {
-  font-variation-settings: 'opsz' 144, 'SOFT' 0, 'WONK' 0;
-  letter-spacing: -0.021em;
+  letter-spacing: -0.005em;
 }
-/* Uppercase editorial headlines (the IWC caps move) want the tiniest
-   positive tracking so the counters breathe. */
+/* Uppercase editorial headlines (the IWC caps move). Cormorant caps are
+   elegant; a touch of positive tracking opens the counters. */
 .display-caps {
   text-transform: uppercase;
-  letter-spacing: 0.012em;
-  font-variation-settings: 'opsz' 144, 'SOFT' 0, 'WONK' 0;
+  letter-spacing: 0.025em;
 }
 
 /* Frosted glass panels (IWC's floating cards). Translucent powder fill +
@@ -95,14 +93,55 @@
   box-shadow: 0 30px 80px -36px oklch(0.2 0.1 265 / 0.6);
 }
 
-/* Committed navy ground (IWC's deep-navy pages). One class so every navy
-   screen shares the exact same gradient. Light/frosted panels float on it. */
-.bg-navy-ground {
-  background: radial-gradient(125% 90% at 50% -5%, oklch(0.31 0.115 265) 0%, oklch(0.23 0.1 262) 46%, oklch(0.165 0.075 260) 100%);
+/* Soft luminous periwinkle ground (IWC's "INTEGRATED WEALTHCARE" hero): a
+   mid-tone blue-violet base that the animated aurora blooms drift over to
+   form a smooth, morphing gradient mesh. Light/frosted panels float on it. */
+.bg-aurora-base {
+  background: linear-gradient(148deg, oklch(0.42 0.1 283) 0%, oklch(0.48 0.098 273) 48%, oklch(0.39 0.1 287) 100%);
+}
+
+/* Aurora blooms: large, soft, heavily-blurred radial blooms that slowly
+   drift + scale on long staggered loops, creating IWC's flowing gradient
+   mesh. Reduced-motion collapses the drift to a static field. */
+@keyframes aurora-a {
+  0%,
+  100% {
+    transform: translate(-8%, -6%) scale(1.1);
+  }
+  50% {
+    transform: translate(6%, 4%) scale(1.32);
+  }
+}
+@keyframes aurora-b {
+  0%,
+  100% {
+    transform: translate(6%, 8%) scale(1.22);
+  }
+  50% {
+    transform: translate(-6%, -4%) scale(1.05);
+  }
+}
+@keyframes aurora-c {
+  0%,
+  100% {
+    transform: translate(0%, 5%) scale(1.15);
+  }
+  50% {
+    transform: translate(9%, -7%) scale(1.36);
+  }
+}
+.aurora-a {
+  animation: aurora-a 26s var(--ease-in-out) infinite;
+}
+.aurora-b {
+  animation: aurora-b 32s var(--ease-in-out) infinite;
+}
+.aurora-c {
+  animation: aurora-c 38s var(--ease-in-out) infinite;
 }
 /* Light text roles for content sitting directly on the navy ground. */
 .on-navy {
-  color: oklch(0.96 0.02 250);
+  color: oklch(0.92 0.042 258);
 }
 .on-navy-muted {
   color: oklch(0.82 0.06 245);

@@ -23,7 +23,7 @@ export default {
         'focus-ring': 'var(--focus-ring)',
       },
       fontFamily: {
-        display: ['"Fraunces Variable"', 'ui-serif', 'serif'],
+        display: ['"Cormorant Variable"', 'ui-serif', 'serif'],
         sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
         marker: ['"Caveat Variable"', 'cursive'],

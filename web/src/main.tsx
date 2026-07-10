@@ -2,9 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 // Offline fonts (fontsource, bundled -- no network at runtime).
-// Display serif: Fraunces (high-contrast Didone) to match the IWC reference.
-// opsz/SOFT/WONK axes are driven via font-variation-settings in index.css.
-import '@fontsource-variable/fraunces/index.css'
+// Display serif: Cormorant (elegant high-contrast serif) to match the IWC
+// reference's refined Canela-like headlines.
+import '@fontsource-variable/cormorant/index.css'
 // Body / UI sans
 import '@fontsource-variable/inter/index.css'
 // Data / code mono
