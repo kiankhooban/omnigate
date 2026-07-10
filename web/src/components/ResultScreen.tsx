@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useOmni } from '../state/useOmni'
 import type { Phase } from '../state/useOmni'
 import CodePanel from './CodePanel'
@@ -6,7 +7,10 @@ import StatsReadout from './StatsReadout'
 import Interpretation from './Interpretation'
 import ControlPanel from './ControlPanel'
 import HonestFailureNotice from './HonestFailureNotice'
+import PriorTurnStrip from './PriorTurnStrip'
+import RefineInput from './RefineInput'
 import { isHonestFailure } from '../lib/honestFailure'
+import { useReducedMotion } from '../lib/useReducedMotion'
 
 /**
  * `honestFailure` only changes the 'done' headline: a real execution crash
@@ -85,6 +89,17 @@ function phaseHeadline(phase: Phase, honestFailure: boolean): string {
  * hairline frames, Newsreader display serif for the headline and the
  * interpretation, IBM Plex Mono for stats/code, no marker font and no
  * pastel card tints here (those are Ask-screen only).
+ *
+ * Task F3 (owner-confirmed "prior turns compact, active full" shape): this
+ * screen now renders the whole conversational session as a thread, not just
+ * one run. `turns` (completed prior turns, oldest first) render as
+ * collapsed-by-default `PriorTurnStrip` rows ABOVE the block below -- the
+ * original Task 12-14 body, untouched, which is and stays the ACTIVE turn's
+ * live view. A persistent `RefineInput` is pinned below everything, calling
+ * `store.refine()` to extend the thread with a new turn built on the prior
+ * one. See useOmni.ts's `Turn`/`turns`/`refine`/`snapshotActiveTurn` for the
+ * store side of this; this file only consumes that API, per the F3 brief's
+ * hard constraint not to touch the store.
  */
 /**
  * Task 14 fix: the pre-first-token placeholder for the live code panel's
@@ -126,8 +141,23 @@ function ResultScreen() {
   const control = useOmni((s) => s.control)
   const datasetId = useOmni((s) => s.datasetId)
   const question = useOmni((s) => s.question)
+  const turns = useOmni((s) => s.turns)
   const run = useOmni((s) => s.run)
   const reset = useOmni((s) => s.reset)
+  const reducedMotion = useReducedMotion()
+  const activeRef = useRef<HTMLDivElement>(null)
+
+  // Auto-scroll the active turn into view whenever the thread grows (i.e. a
+  // refine() just filed the prior active turn into `turns` and started a
+  // fresh one). run()'s first turn also resets `turns` to `[]`, so this
+  // effect only ever fires for the refine case -- there is nothing above a
+  // first turn to scroll past. Instant under reduced motion per the brief.
+  // `?.` on scrollIntoView itself (not just activeRef.current): jsdom, used
+  // by every test in this repo, does not implement it at all, so this stays
+  // a silent no-op in tests while behaving normally in real browsers.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
+  }, [turns.length, reducedMotion])
 
   // True idle: no run has ever started (datasetId is null, e.g. this
   // component rendered standalone) -- stays blank, unlike the
@@ -135,7 +165,15 @@ function ResultScreen() {
   if (phase === 'idle' && datasetId === null) return null
 
   const honestFailure = isHonestFailure(result)
-  const canRerun = (phase === 'done' || phase === 'failed') && datasetId !== null && question !== null
+  // Task F3: re-run is single-run-only (Task 14 behavior, unchanged) -- it
+  // is HIDDEN once a thread exists (turns.length > 0) because run() clears
+  // the whole thread, and re-running mid-thread would silently wipe prior
+  // turns. The refine input below is the forward path inside a thread.
+  const canRerun =
+    (phase === 'done' || phase === 'failed') &&
+    datasetId !== null &&
+    question !== null &&
+    turns.length === 0
   const handleRerun = () => {
     if (datasetId !== null && question !== null) run(datasetId, question)
   }
@@ -171,11 +209,24 @@ function ResultScreen() {
         </div>
       </header>
 
+      {/* Prior turns (Task F3): collapsed-by-default compact rows, oldest
+          first, sitting above the active turn -- the owner-confirmed
+          "prior turns compact, active full" shape. Each row's expand state
+          is local (PriorTurnStrip), independent of the others and of the
+          active turn below. */}
+      {turns.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-3">
+          {turns.map((turn, i) => (
+            <PriorTurnStrip key={i} turn={turn} index={i} />
+          ))}
+        </div>
+      )}
+
       {/* min-w-0 on every track/child below: without it, the code panel's
           long unwrapped lines (white-space: pre) push the flex/grid item
           wider than its track instead of scrolling inside the pre's own
           overflow-x-auto, overflowing the viewport on narrow screens. */}
-      <div className="grid min-w-0 gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+      <div ref={activeRef} className="grid min-w-0 gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-start">
         <div className="flex min-w-0 flex-col gap-8">
           {/* Figure first, then the code that produced it -- above the
               code panel once populated. */}
@@ -192,6 +243,13 @@ function ResultScreen() {
           <ControlPanel control={control} />
         </aside>
       </div>
+
+      {/* Persistent refine input (Task F3): pinned at the foot of the
+          thread, always rendered once a session has started (this point in
+          the JSX is only reached once phase !== 'idle' || datasetId !==
+          null). Its own gating (RefineInput.tsx) disables it while the
+          active turn is running. */}
+      <RefineInput />
     </div>
   )
 }
