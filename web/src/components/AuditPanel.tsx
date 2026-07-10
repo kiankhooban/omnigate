@@ -127,7 +127,7 @@ function AuditContent({ audit }: { audit: Audit }) {
         <ArmBar label="floor" arm={audit.random_neighbors} barClassName="bg-cool" />
         <ArmBar
           label="oracle ceiling"
-          note="oracle ceiling — sees the held-out answer, not achievable at prediction time"
+          note="oracle ceiling: sees the held-out answer, not achievable at prediction time"
           arm={audit.cosine_neighbors}
           barClassName="border border-dashed border-hairline bg-transparent"
         />
