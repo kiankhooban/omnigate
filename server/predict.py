@@ -289,8 +289,8 @@ def _confidence(valid_analogs: list[dict], by_id: dict, audit: dict) -> tuple[di
     if coherence is not None and coherence < COHERENCE_LOW:
         level = "low"
         reason = (
-            f"{n} analogs disagree (mean pairwise similarity {coherence:.2f} "
-            f"< {COHERENCE_LOW}); no consistent signal to predict from."
+            f"{n} analogs disagree with each other (mean pairwise agreement "
+            f"{coherence:.2f} < {COHERENCE_LOW}); no consistent signal to predict from."
         )
     elif frac_within <= DOMAIN_FRAC_CROSS:
         level = "low"
@@ -301,8 +301,8 @@ def _confidence(valid_analogs: list[dict], by_id: dict, audit: dict) -> tuple[di
     elif frac_within >= DOMAIN_FRAC_ALL and coherence is not None and coherence >= COHERENCE_HIGH:
         level = "high"
         reason = (
-            f"{n} within-domain analogs ('{modal_domain}'), high mutual "
-            f"agreement (mean pairwise similarity {coherence:.2f})."
+            f"{n} within-domain analogs ('{modal_domain}'), strong mutual "
+            f"agreement between analogs (mean pairwise {coherence:.2f})."
         )
         if domain_acc is not None and domain_acc < AUDIT_ACCURACY_FLOOR:
             level = "medium"
@@ -316,7 +316,7 @@ def _confidence(valid_analogs: list[dict], by_id: dict, audit: dict) -> tuple[di
         coherence_str = f"{coherence:.2f}" if coherence is not None else "n/a (single analog)"
         reason = (
             f"{n} analogs, {counts[modal_domain]} within domain "
-            f"'{modal_domain}' (mean pairwise similarity {coherence_str})."
+            f"'{modal_domain}' (mean pairwise agreement between analogs {coherence_str})."
         )
 
     coherence_norm = ((coherence if coherence is not None else 0.0) + 1) / 2

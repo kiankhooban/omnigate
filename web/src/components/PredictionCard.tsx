@@ -108,9 +108,14 @@ function PredictionCard({ prediction }: PredictionCardProps) {
           (the map the brief calls the source of truth), falling back to
           the analog's own `similarity` field. */}
       <div className="border-b border-hairline px-6 py-5">
-        <h3 className="mb-2 font-sans text-[11px] uppercase tracking-[0.06em] text-faint">Reasoned from</h3>
+        <h3 className="mb-1 font-sans text-[11px] uppercase tracking-[0.06em] text-faint">Reasoned from</h3>
         {analogs.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
+          <>
+            <p className="mb-2.5 font-sans text-[11px] text-faint">
+              Each value is the analog's similarity to the blended prediction
+              (not the analogs' agreement with each other, which drives confidence above).
+            </p>
+            <div className="flex flex-wrap gap-1.5">
             {analogs.map((a) => {
               const similarity = analog_similarity[a.id] ?? a.similarity
               return (
@@ -123,7 +128,8 @@ function PredictionCard({ prediction }: PredictionCardProps) {
                 </span>
               )
             })}
-          </div>
+            </div>
+          </>
         ) : (
           <p className="font-sans text-[12px] text-faint">No close measured analog.</p>
         )}
@@ -133,9 +139,13 @@ function PredictionCard({ prediction }: PredictionCardProps) {
           explicitly labeled "oracle ceiling" (not performance) -- the
           headline claude-vs-random claim is C5's panel, not this one. */}
       <div className="border-b border-hairline px-6 py-4">
-        <h3 className="mb-2 font-sans text-[11px] uppercase tracking-[0.06em] text-faint">
-          Audit context: {audit.domain} (n={audit.n})
+        <h3 className="mb-1 font-sans text-[11px] uppercase tracking-[0.06em] text-faint">
+          Reference audit on this domain: {audit.domain} (n={audit.n})
         </h3>
+        <p className="mb-2 font-sans text-[11px] text-faint">
+          Leave-one-out over the {audit.n} held-out '{audit.domain}' perturbations only.
+          The deployed Claude-vs-random result across all perturbations is the self-audit below.
+        </p>
         <div className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-[11px] text-muted">
           <span>random neighbors: jaccard {audit.random_neighbors_mean.jaccard.toFixed(2)}, directional {audit.random_neighbors_mean.directional.toFixed(2)}</span>
           <span>cosine neighbors (oracle ceiling): jaccard {audit.cosine_neighbors_mean.jaccard.toFixed(2)}, directional {audit.cosine_neighbors_mean.directional.toFixed(2)}</span>
