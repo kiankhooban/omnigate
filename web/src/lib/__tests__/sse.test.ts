@@ -63,6 +63,46 @@ describe('analyze() SSE parsing', () => {
     )
   })
 
+  it('includes history in the POST body only when passed a non-empty array', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse([frame({ type: 'done', attempts: 1 })]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const history = [{ question: 'q1', code: 'c1', result: { mean: 1 } }]
+    await new Promise<void>((resolve, reject) => {
+      analyze(
+        'papalexi',
+        'redo on log dose',
+        { onClose: () => resolve(), onError: (e) => reject(e) },
+        history,
+      )
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/analyze'),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ dataset_id: 'papalexi', question: 'redo on log dose', history }),
+      }),
+    )
+  })
+
+  it('omits history from the POST body when passed an empty array', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse([frame({ type: 'done', attempts: 1 })]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await new Promise<void>((resolve, reject) => {
+      analyze('papalexi', 'q', { onClose: () => resolve(), onError: (e) => reject(e) }, [])
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/analyze'),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ dataset_id: 'papalexi', question: 'q' }),
+      }),
+    )
+  })
+
   it('handles the full control_* event trio and terminal done', async () => {
     const frames = [
       frame({ type: 'run_start', attempt: 1 }),

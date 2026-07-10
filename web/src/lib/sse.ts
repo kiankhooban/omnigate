@@ -112,6 +112,7 @@ export function analyze(
   datasetId: string,
   question: string,
   handlers: AnalyzeHandlers,
+  history?: Array<{ question: string; code: string; result: Record<string, unknown> }>,
 ): AnalyzeHandle {
   const controller = new AbortController()
   // Aborting the fetch's AbortSignal alone does not interrupt a `read()`
@@ -124,7 +125,13 @@ export function analyze(
       const res = await fetch(`${API_BASE}/api/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataset_id: datasetId, question }),
+        // Only include `history` when non-empty so the first-turn request
+        // body stays byte-identical to before this field existed.
+        body: JSON.stringify({
+          dataset_id: datasetId,
+          question,
+          ...(history && history.length ? { history } : {}),
+        }),
         signal: controller.signal,
       })
       if (!res.ok || !res.body) {
