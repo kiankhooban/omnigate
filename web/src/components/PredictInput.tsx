@@ -45,11 +45,6 @@ function PredictInput() {
           editorial axis as AskScreen. The literal text stays lowercase for the
           accessible name / tests. */}
       <div className="animate-headline flex flex-col items-start gap-4 text-left">
-        <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
-          <span className="accent-on-navy">02</span>
-          <span className="mx-2 opacity-50">/</span>
-          OmniGate · predict &amp; audit
-        </p>
         <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] leading-[0.92]">
           what if you perturb...?
         </h1>

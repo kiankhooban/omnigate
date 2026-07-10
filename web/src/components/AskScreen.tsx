@@ -108,11 +108,6 @@ function AskScreen() {
           (display-caps uppercases it in CSS) so the accessible name / tests
           read "what do you want to know?" unchanged. */}
       <div className="animate-headline flex flex-col items-start gap-4 text-left">
-        <p className="font-sans text-[11px] uppercase tracking-[0.24em] on-navy-faint">
-          <span className="accent-on-navy">01</span>
-          <span className="mx-2 opacity-50">/</span>
-          OmniGate · ask your data
-        </p>
         <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] font-medium leading-[0.92]">
           what do you want to know?
         </h1>

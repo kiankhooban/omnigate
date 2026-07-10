@@ -115,7 +115,7 @@
    mid-tone blue-violet base that the animated aurora blooms drift over to
    form a smooth, morphing gradient mesh. Light/frosted panels float on it. */
 .bg-aurora-base {
-  background: linear-gradient(148deg, oklch(0.42 0.1 283) 0%, oklch(0.48 0.098 273) 48%, oklch(0.39 0.1 287) 100%);
+  background: linear-gradient(150deg, oklch(0.27 0.09 278) 0%, oklch(0.32 0.1 268) 46%, oklch(0.24 0.09 288) 100%);
 }
 
 /* Aurora blooms: large, soft, heavily-blurred radial blooms that slowly
