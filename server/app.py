@@ -14,12 +14,13 @@ import json
 from typing import Optional
 
 from anthropic import Anthropic
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 import engine
+import predict
 from datasets import list_datasets
 
 app = FastAPI(title="OmniGate")
@@ -110,3 +111,28 @@ def post_analyze(body: AnalyzeRequest):
             yield f"data: {json.dumps({'type': 'failed', 'reason': str(exc)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+class PredictRequest(BaseModel):
+    query: str
+
+
+@app.post("/api/predict")
+def post_predict(body: PredictRequest):
+    """Task C3: a single computed response (not SSE -- predict() is one
+    bounded pipeline, not a long streaming loop), returning predict.predict's
+    dict as JSON.
+
+    Key handling mirrors /api/analyze: engine.load_key() raises SystemExit
+    (a BaseException) when no key is configured. Caught here and turned into
+    an honest 503 with the load_key message as `detail` -- never a raw 500
+    stack leak, and predict() (which would fabricate nothing anyway) is
+    never reached without a client.
+    """
+    try:
+        key = engine.load_key()
+    except SystemExit as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    client = Anthropic(api_key=key)
+    return predict.predict(client, body.query)
