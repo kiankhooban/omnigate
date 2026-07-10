@@ -46,10 +46,7 @@ function PredictionCard({ prediction }: PredictionCardProps) {
   const headerLine = targets.length > 0 ? targets.join(', ') : TYPE_BADGE[type]
 
   return (
-    <div
-      key={`${query}:${title}`}
-      className="animate-enter overflow-hidden rounded-2xl border border-hairline bg-surface"
-    >
+    <div className="animate-enter overflow-hidden rounded-2xl border border-hairline bg-surface">
       {/* 1. Header: label line, headline, type/PREDICTED/confidence chips. */}
       <div className="border-b border-hairline px-6 pt-7 pb-5">
         <p className="font-sans text-[11px] uppercase tracking-[0.06em] text-faint">{headerLine}</p>
@@ -60,7 +57,7 @@ function PredictionCard({ prediction }: PredictionCardProps) {
           <span className="rounded-full border border-hairline px-2 py-0.5 font-sans text-[11px] uppercase tracking-[0.06em] text-muted">
             {TYPE_BADGE[type]}
           </span>
-          <span className="rounded-full border border-dashed border-warm/60 bg-warm/10 px-2 py-0.5 font-sans text-[11px] uppercase tracking-[0.06em] text-warm">
+          <span className="rounded-full border border-dashed border-hairline px-2 py-0.5 font-sans text-[11px] uppercase tracking-[0.06em] text-ink">
             Predicted
           </span>
           <span className="rounded-full border border-hairline bg-surface-2 px-2 py-0.5 font-sans text-[11px] uppercase tracking-[0.06em] text-muted">

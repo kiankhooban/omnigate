@@ -29,7 +29,7 @@ function PredictingIndicator() {
       <header className="flex flex-wrap items-center gap-3 border-b border-hairline bg-surface px-5 py-3">
         <span className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Prediction</span>
         <span aria-live="polite" className="flex items-center gap-2 font-mono text-xs text-muted">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warm animate-pulse" />
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cool animate-pulse" />
           predicting...
         </span>
       </header>

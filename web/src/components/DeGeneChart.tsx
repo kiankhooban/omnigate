@@ -12,7 +12,7 @@ const MAX_PER_SIDE = 6
 // down/baseline, warm = up/changed; warm allowed here only as a data
 // signal).
 function formatScore(g: DeGene): string {
-  return g.direction === 'up' ? `▲ +${g.score.toFixed(2)}` : `▼ -${Math.abs(g.score).toFixed(2)}`
+  return g.direction === 'up' ? `▲ +${Math.abs(g.score).toFixed(2)}` : `▼ -${Math.abs(g.score).toFixed(2)}`
 }
 
 interface Row {
@@ -60,7 +60,7 @@ function DeGeneChart({ genes, predicted = true }: DeGeneChartProps) {
           Differential expression
         </h3>
         {predicted && (
-          <span className="rounded-full border border-dashed border-warm/50 px-1.5 py-0.5 font-sans text-[10px] leading-none text-warm">
+          <span className="rounded-full border border-dashed border-hairline px-1.5 py-0.5 font-sans text-[10px] leading-none text-faint">
             predicted
           </span>
         )}
