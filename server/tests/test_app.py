@@ -79,7 +79,7 @@ def test_get_datasets_still_works():
 
 
 def test_post_analyze_streams_normal_run_sequence(no_key, monkeypatch):
-    def fake_analyze(client_arg, dataset_id, question, max_attempts=4):
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
         assert dataset_id == "papalexi"
         assert question == "how many cells?"
         yield from NORMAL_EVENTS
@@ -109,7 +109,7 @@ def test_post_analyze_streams_normal_run_sequence(no_key, monkeypatch):
 
 
 def test_post_analyze_streams_error_then_retry_then_success(no_key, monkeypatch):
-    def fake_analyze(client_arg, dataset_id, question, max_attempts=4):
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
         yield from ERROR_THEN_SUCCESS_EVENTS
 
     monkeypatch.setattr(engine, "analyze", fake_analyze)
@@ -134,7 +134,7 @@ def test_post_analyze_streams_error_then_retry_then_success(no_key, monkeypatch)
 
 
 def test_post_analyze_streams_failed_event_on_honest_failure(no_key, monkeypatch):
-    def fake_analyze(client_arg, dataset_id, question, max_attempts=4):
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
         yield {"type": "code_done", "attempt": 1, "code": "x"}
         yield {"type": "run_start", "attempt": 1}
         yield {"type": "run_error", "attempt": 1, "traceback": "boom"}
@@ -180,6 +180,108 @@ def test_post_analyze_streams_failed_frame_on_missing_key(monkeypatch):
     assert failed[0]["reason"]
     # The reason is the load_key message, never the key itself.
     assert "ANTHROPIC_API_KEY" in failed[0]["reason"]
+
+
+# --- Phase F refine loop: `history` field on POST /api/analyze -------------
+
+
+def test_post_analyze_forwards_history_to_engine(no_key, monkeypatch):
+    captured = {}
+
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
+        captured["history"] = history
+        yield from NORMAL_EVENTS
+
+    monkeypatch.setattr(engine, "analyze", fake_analyze)
+
+    history = [{"question": "how many cells?", "code": "result = {}", "result": {"n_obs": 30}}]
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "now refine it", "history": history},
+    )
+
+    assert resp.status_code == 200
+    assert captured["history"] == history
+
+
+def test_post_analyze_without_history_calls_engine_with_no_history(no_key, monkeypatch):
+    captured = {}
+
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
+        captured["history"] = history
+        yield from NORMAL_EVENTS
+
+    monkeypatch.setattr(engine, "analyze", fake_analyze)
+
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "how many cells?"},
+    )
+
+    assert resp.status_code == 200
+    assert not captured["history"]  # None or empty, never a truthy garbage value
+
+
+def test_post_analyze_malformed_history_string_does_not_crash(no_key, monkeypatch):
+    # A string where a list is expected must never surface as a 500: FastAPI's
+    # own request validation rejects the wrong top-level type before the
+    # handler runs at all.
+    def analyze_must_not_run(*a, **k):
+        raise AssertionError("analyze should not be called with a malformed body")
+
+    monkeypatch.setattr(engine, "analyze", analyze_must_not_run)
+
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "q", "history": "not-a-list"},
+    )
+
+    assert resp.status_code != 500
+    assert resp.status_code == 422  # pydantic request-validation rejection
+
+
+def test_post_analyze_malformed_history_items_are_dropped_not_crashed(no_key, monkeypatch):
+    # A list where individual turns are malformed (wrong shape) must not
+    # crash the request: malformed entries are dropped, valid ones survive.
+    captured = {}
+
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
+        captured["history"] = history
+        yield from NORMAL_EVENTS
+
+    monkeypatch.setattr(engine, "analyze", fake_analyze)
+
+    good_turn = {"question": "q1", "code": "c1", "result": {"n_obs": 1}}
+    bad_turns = [
+        "just a string",
+        {"question": "missing code and result"},
+        {"question": "q", "code": "c", "result": "not-a-dict"},
+    ]
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "q", "history": [good_turn] + bad_turns},
+    )
+
+    assert resp.status_code == 200
+    assert captured["history"] == [good_turn]
+
+
+def test_post_analyze_history_all_malformed_becomes_none(no_key, monkeypatch):
+    captured = {}
+
+    def fake_analyze(client_arg, dataset_id, question, max_attempts=4, history=None):
+        captured["history"] = history
+        yield from NORMAL_EVENTS
+
+    monkeypatch.setattr(engine, "analyze", fake_analyze)
+
+    resp = client.post(
+        "/api/analyze",
+        json={"dataset_id": "papalexi", "question": "q", "history": ["bogus", 123]},
+    )
+
+    assert resp.status_code == 200
+    assert captured["history"] is None
 
 
 def test_post_analyze_never_calls_real_load_key_when_stubbed(no_key, monkeypatch):

@@ -549,6 +549,105 @@ def test_analyze_exhausts_attempts_and_yields_failed(fixture_dataset):
     assert client.messages.calls == 2
 
 
+# --- analyze: Phase F refine loop (conversation threading via `history`) -----
+
+
+def test_analyze_refine_seeds_prompt_with_prior_question_code_and_result(fixture_dataset):
+    # A refine call (history of one prior turn) must send a code-gen prompt
+    # that INCLUDES the prior question, the prior code, and the serialized
+    # prior result, followed by the new instruction -- and still complete a
+    # normal result/figure/interpretation/done sequence.
+    prior_code = 'result = {"n_obs": int(adata.n_obs)}\nplt.plot([0, 1])\nplt.savefig(OUT_PNG)'
+    prior_result = {"n_obs": 30}
+    history = [{"question": "how many cells?", "code": prior_code, "result": prior_result}]
+
+    client = FakeClient([GOOD_RESPONSE])
+    events = list(analyze(
+        client, fixture_dataset, "now only show group a",
+        max_attempts=4, history=history,
+    ))
+
+    sent = client.messages.seen_messages[0]
+    assert sent[0]["role"] == "user"
+    assert "how many cells?" in sent[0]["content"]  # prior question
+    assert sent[1]["role"] == "assistant"
+    assert prior_code in sent[1]["content"]  # prior code
+    assert sent[2]["role"] == "user"
+    assert json.dumps(prior_result, indent=2) in sent[2]["content"]  # prior result
+    assert "now only show group a" in sent[2]["content"]  # new instruction
+    assert sent[2]["content"].index(json.dumps(prior_result, indent=2)) < \
+        sent[2]["content"].index("now only show group a")  # result BEFORE new instruction
+
+    types = [e["type"] for e in events]
+    non_delta_types = [t for t in types if t != "code_delta"]
+    assert non_delta_types == [
+        "code_done", "run_start", "result", "figure", "interpretation", "done",
+    ]
+    result_event = next(e for e in events if e["type"] == "result")
+    assert result_event["result"]["n_obs"] == 30
+    figure_event = next(e for e in events if e["type"] == "figure")
+    assert figure_event["png_b64"]
+    interpretation_event = next(e for e in events if e["type"] == "interpretation")
+    assert interpretation_event["text"]
+    assert events[-1]["type"] == "done"
+
+
+def test_analyze_without_history_seeds_first_turn_byte_identical_to_today(fixture_dataset):
+    # Regression: history=None (the default) must produce EXACTLY the same
+    # seeded first user message as before threading existed -- proving the
+    # non-refine path is unchanged.
+    client = FakeClient([GOOD_RESPONSE])
+    list(analyze(client, fixture_dataset, "how many cells?", max_attempts=4))
+
+    adata = datasets.load(fixture_dataset)
+    schema = datasets.schema_card(adata)
+    expected = engine._seed_message(schema, "how many cells?")
+
+    sent = client.messages.seen_messages[0]
+    assert sent == [expected]
+
+
+def test_analyze_history_omitted_matches_history_none(fixture_dataset):
+    # Omitting `history` entirely (relying on the default) must behave
+    # identically to passing history=None explicitly.
+    client_a = FakeClient([GOOD_RESPONSE])
+    list(analyze(client_a, fixture_dataset, "how many cells?", max_attempts=4))
+
+    client_b = FakeClient([GOOD_RESPONSE])
+    list(analyze(client_b, fixture_dataset, "how many cells?", max_attempts=4, history=None))
+
+    assert client_a.messages.seen_messages[0] == client_b.messages.seen_messages[0]
+
+
+def test_analyze_refine_caps_history_and_notes_omission(fixture_dataset):
+    # More prior turns than MAX_HISTORY_TURNS: only the last N turns may
+    # appear in the seeded prompt, and the omission must be noted explicitly
+    # (no silent truncation, per the Phase F Moat note).
+    n_turns = engine.MAX_HISTORY_TURNS + 2
+    history = [
+        {"question": f"turn {i} question", "code": f"code_marker_{i}", "result": {"i": i}}
+        for i in range(n_turns)
+    ]
+
+    client = FakeClient([GOOD_RESPONSE])
+    list(analyze(client, fixture_dataset, "final refine", max_attempts=4, history=history))
+
+    sent = client.messages.seen_messages[0]
+    prompt_text = "\n".join(m["content"] for m in sent)
+
+    dropped = range(0, n_turns - engine.MAX_HISTORY_TURNS)
+    kept = range(n_turns - engine.MAX_HISTORY_TURNS, n_turns)
+    for i in dropped:
+        assert f"turn {i} question" not in prompt_text
+        assert f"code_marker_{i}" not in prompt_text
+    for i in kept:
+        assert f"turn {i} question" in prompt_text
+        assert f"code_marker_{i}" in prompt_text
+
+    assert "[earlier turns omitted for brevity]" in prompt_text
+    assert "final refine" in prompt_text
+
+
 # --- analyze: (c) honest failure still succeeds at executor level ------------
 
 

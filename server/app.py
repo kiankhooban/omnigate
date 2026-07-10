@@ -11,6 +11,7 @@ returned), so importing this module never touches the key or requires one.
 """
 
 import json
+from typing import Optional
 
 from anthropic import Anthropic
 from fastapi import FastAPI
@@ -39,6 +40,32 @@ def get_datasets():
 class AnalyzeRequest(BaseModel):
     dataset_id: str
     question: str
+    # Phase F refine loop: optional prior turns ({question, code, result}
+    # dicts, oldest first) from this session's thread. Loosely typed (a raw
+    # list, not a strict per-item model) so pydantic rejects a wrong TOP-LEVEL
+    # type (e.g. a string) with a normal 422 instead of a 500, while
+    # per-item shape is defensively re-checked in _clean_history below
+    # rather than hard-failing the whole request on a malformed turn.
+    history: Optional[list] = None
+
+
+def _clean_history(history):
+    """Defensively validate an optional history list before forwarding to
+    engine.analyze: only well-shaped turns ({question, code, result} dicts)
+    survive, malformed entries are dropped rather than crashing the
+    request. Returns None if history is not a list, is empty, or every turn
+    is malformed, so analyze()'s history=None first-turn path is unaffected
+    (never a silent 500)."""
+    if not isinstance(history, list):
+        return None
+    cleaned = [
+        turn for turn in history
+        if isinstance(turn, dict)
+        and isinstance(turn.get("question"), str)
+        and isinstance(turn.get("code"), str)
+        and isinstance(turn.get("result"), dict)
+    ]
+    return cleaned or None
 
 
 @app.post("/api/analyze")
@@ -52,6 +79,12 @@ def post_analyze(body: AnalyzeRequest):
     Runs the blocking analyze() generator directly in the request task,
     which is fine at demo scale (single user, one analysis at a time); it
     is not meant to serve concurrent requests.
+
+    body.history (Phase F refine loop) is an optional list of prior turns
+    from this session's thread; when present, it is cleaned by
+    _clean_history and forwarded to engine.analyze so this run's code-gen
+    builds on the prior turns instead of starting fresh. Same SSE event
+    contract either way: a refine is just another analyze() run.
     """
 
     def event_stream():
@@ -66,7 +99,8 @@ def post_analyze(body: AnalyzeRequest):
             # contains the key itself.
             key = engine.load_key()
             client = Anthropic(api_key=key)
-            for event in engine.analyze(client, body.dataset_id, body.question):
+            history = _clean_history(body.history)
+            for event in engine.analyze(client, body.dataset_id, body.question, history=history):
                 yield f"data: {json.dumps(event)}\n\n"
         except (Exception, SystemExit) as exc:
             # analyze() already handles its own known failure modes via the

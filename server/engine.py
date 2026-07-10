@@ -34,6 +34,12 @@ MODEL = "claude-opus-4-8"
 INTERPRET_MODEL = "claude-sonnet-5"
 MAX_TOKENS = 6000
 
+# Phase F refine loop: cap threaded conversation history to the last N prior
+# turns so the code-gen prompt stays bounded. Older turns are never silently
+# dropped: _threaded_seed_messages appends an explicit omission note when
+# the cap trims history (Moat note: no silent truncation).
+MAX_HISTORY_TURNS = 4
+
 
 def load_key() -> str:
     """Read ANTHROPIC_API_KEY from .env without ever printing it. Ported
@@ -267,6 +273,54 @@ def _seed_message(schema: str, question: str) -> dict:
     }
 
 
+def _threaded_seed_messages(schema: str, question: str, history: list) -> list:
+    """Phase F refine loop: seed the code-gen conversation with prior turns
+    BEFORE the new refine instruction, so generate_code_stream builds on
+    what the model already wrote rather than starting fresh.
+
+    Shape (mirrors how the conversation would actually have unfolded):
+    - first user turn: CONTRACT + dataset schema + the first retained
+      question (exactly like _seed_message's first-turn format, so the
+      model gets the same grounding on turn 1 of the thread);
+    - for each retained prior turn: an assistant turn with that turn's code
+      (as a python code block), then a user turn stating that turn's
+      computed result (JSON) and the next instruction, framed as a refine;
+    - the final such user turn carries the NEW `question` as the refine
+      instruction.
+
+    Caps to the last MAX_HISTORY_TURNS prior turns. If older turns are
+    dropped, an explicit "[earlier turns omitted for brevity]" note is
+    appended to the seed so the cap is never a silent truncation.
+    """
+    truncated = len(history) > MAX_HISTORY_TURNS
+    turns = history[-MAX_HISTORY_TURNS:] if truncated else history
+
+    seed_content = (
+        f"{CONTRACT}\n\n=== DATASET ===\n{schema}\n\n=== QUESTION ===\n{turns[0]['question']}"
+    )
+    if truncated:
+        seed_content += "\n\n[earlier turns omitted for brevity]"
+    messages = [{"role": "user", "content": seed_content}]
+
+    for i, turn in enumerate(turns):
+        messages.append({
+            "role": "assistant",
+            "content": f"```python\n{turn['code']}\n```",
+        })
+        next_question = turns[i + 1]["question"] if i + 1 < len(turns) else question
+        result_json = json.dumps(turn["result"], indent=2)
+        messages.append({
+            "role": "user",
+            "content": (
+                f"=== COMPUTED RESULT ===\n{result_json}\n\n"
+                f"Now refine/modify the analysis: {next_question}. Same "
+                "contract: define result, save OUT_PNG, honest refusal if "
+                "the data cannot answer."
+            ),
+        })
+    return messages
+
+
 def generate_code_stream(client, schema: str, question: str, prior_messages: list):
     """Streaming replacement for the old non-streaming generate_code: same
     message assembly and return contract (raw_text, code), but yields
@@ -472,7 +526,7 @@ def _control_events(control_out):
                "reason": "negative control could not be computed"}
 
 
-def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
+def analyze(client, dataset_id: str, question: str, max_attempts: int = 4, history: list = None):
     """Generator: the self-debug loop. Loads the dataset, then loops
     attempts 1..max_attempts calling generate_code_stream and running the
     result in the sandbox, yielding structured events at each step:
@@ -495,6 +549,18 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     Owns the running `messages` conversation exactly like the prototype's
     main() loop: on a run error it appends the assistant's raw text and a
     "fix this error" user turn, then retries.
+
+    `history` (Phase F refine loop) is an optional list of prior turns,
+    each {"question", "code", "result"}, oldest first, from earlier turns
+    in the same conversation thread. When history is None/empty, `messages`
+    starts as [] and generate_code_stream seeds the first turn itself
+    (byte-identical to the original first-turn-only behavior). When history
+    is non-empty, `messages` is pre-seeded via _threaded_seed_messages with
+    the prior question(s), code, and result(s) before the new instruction,
+    so this attempt's code-gen call builds on the prior turns instead of
+    starting fresh. Everything downstream (the self-debug retry loop,
+    result/figure/interpretation, the negative controls) is unchanged and
+    runs per turn exactly as it does for a first-turn analysis.
 
     After a successful run, analyze routes the result to AT MOST ONE
     best-effort automatic negative control, by result shape:
@@ -519,7 +585,7 @@ def analyze(client, dataset_id: str, question: str, max_attempts: int = 4):
     schema = datasets.schema_card(adata)
     dataset_path = datasets.DATASETS[dataset_id]["path"]
 
-    messages: list = []
+    messages: list = _threaded_seed_messages(schema, question, history) if history else []
 
     for attempt in range(1, max_attempts + 1):
         raw = code = None
