@@ -13,20 +13,24 @@ interface ExampleCardProps {
   onSelect: (question: string) => void
 }
 
-const TINT_BG: Record<CardTint, string> = {
-  blue: 'bg-card-blue',
-  peach: 'bg-card-peach',
-  green: 'bg-card-green',
-  purple: 'bg-card-purple',
+// The pastel tints now survive only as a small accent dot per card (IWC
+// redesign): the card body itself is frosted powder glass, and the dot keeps
+// a whisper of the original Kinetic colour-coding without tinting the panel.
+const TINT_DOT: Record<CardTint, string> = {
+  blue: 'var(--accent-blue)',
+  peach: 'oklch(0.68 0.12 60)',
+  green: 'oklch(0.62 0.1 150)',
+  purple: 'oklch(0.6 0.1 300)',
 }
 
 /**
- * One floating pastel example-query card (Kinetic personality layer, Task 10).
- * A real <button> so the card is keyboard-operable; clicking lifts the
- * question up to AskScreen via onSelect, which seeds the command input.
- * The optional handwritten annotation is decorative (aria-hidden) -- Caveat
- * is used ONLY here and the Ask-screen hero, per DESIGN.md's font-scoping
- * rule, and callers cap the annotation count at 1-2 per screen.
+ * One floating example-query card. IWC redesign: a frosted-glass panel (was
+ * a solid pastel tint) with a tiny tint dot beside its tracked label. A real
+ * <button> so the card is keyboard-operable; clicking lifts the question up
+ * to AskScreen via onSelect, which seeds the command input. The optional
+ * handwritten annotation is decorative (aria-hidden) -- Caveat is used ONLY
+ * here and the Ask-screen marker note, per DESIGN.md's font-scoping rule,
+ * and callers cap the annotation count at 1-2 per screen.
  */
 function ExampleCard({
   tint,
@@ -49,10 +53,14 @@ function ExampleCard({
         <button
           type="button"
           onClick={() => onSelect(question)}
-          className={`w-full rounded-2xl ${TINT_BG[tint]} px-4 py-3.5 text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg`}
-          style={{ boxShadow: '0 10px 26px -16px oklch(0.33 0.12 264 / 0.22)' }}
+          className="frost w-full rounded-2xl px-4 py-3.5 text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
         >
-          <span className="block font-sans text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+          <span className="flex items-center gap-1.5 font-sans text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
+            <span
+              aria-hidden="true"
+              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ background: TINT_DOT[tint] }}
+            />
             {label}
           </span>
           <span className="mt-1.5 block font-sans text-sm leading-snug text-ink-strong">

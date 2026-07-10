@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import AskScreen from './components/AskScreen'
+import GlowField from './components/GlowField'
 import PredictInput from './components/PredictInput'
 import PredictScreen from './components/PredictScreen'
 import ResultScreen from './components/ResultScreen'
@@ -25,7 +26,7 @@ function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: 
     <div
       role="radiogroup"
       aria-label="Mode"
-      className="mb-8 inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 p-1"
+      className="frost mb-8 inline-flex items-center gap-1 rounded-full p-1"
     >
       {options.map((opt) => {
         const selected = opt.id === mode
@@ -115,15 +116,9 @@ function App() {
 
   return (
     <div className="relative min-h-[100dvh] overflow-hidden bg-bg">
-      {/* Soft radial glow blob: one blob, low opacity, heavily blurred, behind content. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-[-20%] h-[720px] w-[1100px] -translate-x-1/2 rounded-full opacity-[0.15] blur-[120px]"
-        style={{
-          background:
-            'radial-gradient(circle, var(--accent-blue) 0%, transparent 70%)',
-        }}
-      />
+      {/* Ambient IWC glow field: 2-3 soft blue blobs drifting behind every
+          screen (powder variant). Replaces the old single static blob. */}
+      <GlowField />
 
       {/* Film grain: single fixed full-screen overlay, subtle texture only. */}
       <div

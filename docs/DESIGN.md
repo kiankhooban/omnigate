@@ -88,4 +88,32 @@ Type scale (rem, product ratio ~1.2): 12 label, 14 body, 16 emphasis, 20 sub-hea
 - **Interpretation:** serif headline (the answer in one line) + Inter body (2-3 sentences), with the tiny tracked "INTERPRETATION" label. This is the only place Claude's prose appears; keep it grounded in the computed `result`.
 
 ## Bans (enforced)
-No glassmorphism as default, no gradient text, no side-stripe borders, no ghost-card, no over-round (>16px on cards), no marketing buzzwords, no em dashes, no all-caps body, marker font outside its two allowed uses, warm color as chrome, pastel card tints outside the example cards. Keep one accent, one radius scale, one grain, across all screens.
+No gradient text, no side-stripe borders, no ghost-card, no over-round (>16px on cards), no marketing buzzwords, no em dashes, no all-caps body, marker font outside its two allowed uses, warm color as chrome, pastel card tints outside the example cards. Keep one accent, one radius scale, one grain, across all screens.
+
+(Two bans were RELAXED in the 2026-07-10 redesign below: glassmorphism and the Fraunces/Playfair display ban. See that section.)
+
+---
+
+## 2026-07-10 IWC redesign (v2) — supersedes the specific bans it names
+
+Owner instruction: "make our website as identical to [IWC] as possible." The built app was a flat, low-contrast sketch of the IWC system; this pass pushes it to the reference's full richness. Signed-off decisions: Fraunces display, a live REAL-cell point-cloud hero, full frosted-glass panels. All tokens/principles above still hold except where this section overrides.
+
+### Display font
+- **Display serif is now Fraunces** (`@fontsource-variable/fraunces`), a high-contrast variable Didone, to match IWC's caps headlines. This OVERRIDES the taste-skill ban on Fraunces/Playfair, on the owner's explicit "identical" instruction. Newsreader is retired.
+- The optical/SOFT/WONK axes are driven in `index.css`: `.font-display { font-variation-settings: 'opsz' 144, ... }` for the full display cut; `.display-caps` adds `text-transform: uppercase` + `letter-spacing: 0.012em` for the IWC caps move. Keep the literal JSX text lowercase (CSS uppercases it) so accessible names / tests are unchanged.
+
+### Frosted glass (glassmorphism ban relaxed)
+- IWC's floating cards are frosted glass, so glassmorphism is now ALLOWED, tastefully: `.frost` = translucent powder fill (`color-mix`) + `backdrop-filter: blur(16px)` + hairline + soft navy-tinted shadow. `.frost-navy` is the deep-navy statement variant. Blur is on the panel backdrop only, never the content (the "crisp, not muddy" principle still binds).
+
+### Signature hero: real-cell point cloud
+- `public/cells.json` = ~3500 GENUINE papalexi cells projected to 2D (PC1/PC2 of log1p-normalized top-1000-HVG counts, extracted once from `papalexi_subset.h5ad`). `PointCloud.tsx` renders them on a canvas with slow per-point drift + a breathing scale, edge-masked into the ground. This is real data used as atmosphere, not a claimed measurement, so it does not touch the moat. The marker font (Caveat) is demoted from the hero to one small handwritten note.
+
+### New shared primitives
+- `GlowField.tsx` — the ambient blue glow blobs (powder + navy variants), drifting; mounted once globally in `App.tsx` behind every screen.
+- `SectionLabel.tsx` — the IWC numbered tiny-sans caption (`01 / MECHANISM`), the "font contradiction" partner to the Fraunces headline.
+- `useReveal.ts` — IntersectionObserver scroll-reveal (adds `is-visible` → `rise-in`); reduced-motion-safe.
+- Motion additions in `index.css`: `rise-in`/`.reveal`, `headline-in`/`.animate-headline`, `blob-drift`/`.animate-blob`.
+
+### Rollout status
+- DONE: design foundation (fonts, tokens, frost/reveal/glow CSS), primitives, and the **Ask front door** (hero, frosted command bar, frosted numbered example cards, refined mode toggle).
+- TODO (next passes): ResultScreen, PredictScreen + PredictionCard + DeGeneChart, AuditPanel restyled to the same editorial two-tone system with numbered sections; the AuditPanel rendered as the deep-navy statement band. DE chart keeps `cool`/`warm` data semantics exactly.

@@ -55,6 +55,97 @@
   animation: enter 220ms var(--ease-out) both;
 }
 
+/* ------------------------------------------------------------------ */
+/* IWC redesign layer (2026-07-10): Fraunces display, frosted glass,   */
+/* scroll reveals. Fraunces + glass override the two DESIGN.md bans,    */
+/* relaxed on the owner's "make it identical to IWC" instruction.      */
+/* ------------------------------------------------------------------ */
+
+/* Fraunces is a high-contrast variable Didone. Drive the optical-size,
+   SOFT and WONK axes here so headlines get the display cut (max thick/thin
+   contrast); `wght` stays under the control of font-weight utilities. */
+.font-display {
+  font-variation-settings: 'opsz' 144, 'SOFT' 0, 'WONK' 0;
+  letter-spacing: -0.021em;
+}
+/* Uppercase editorial headlines (the IWC caps move) want the tiniest
+   positive tracking so the counters breathe. */
+.display-caps {
+  text-transform: uppercase;
+  letter-spacing: 0.012em;
+  font-variation-settings: 'opsz' 144, 'SOFT' 0, 'WONK' 0;
+}
+
+/* Frosted glass panels (IWC's floating cards). Translucent powder fill +
+   backdrop-blur + hairline + soft navy-tinted shadow. Kept crisp: blur is
+   on the panel backdrop, never on the content. */
+.frost {
+  background: color-mix(in oklch, var(--surface) 60%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid color-mix(in oklch, var(--hairline) 65%, transparent);
+  box-shadow: 0 24px 60px -32px oklch(0.27 0.12 265 / 0.42);
+}
+/* Deep-navy frosted variant for statement bands (the two-tone reverse). */
+.frost-navy {
+  background: color-mix(in oklch, var(--ink-strong) 80%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid color-mix(in oklch, var(--accent-blue) 30%, transparent);
+  box-shadow: 0 30px 80px -36px oklch(0.2 0.1 265 / 0.6);
+}
+
+/* Scroll / load reveal: soft rise + fade, one-shot, triggered by an
+   `is-visible` class an IntersectionObserver adds (see lib/useReveal.ts). */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.reveal {
+  opacity: 0;
+}
+.reveal.is-visible {
+  animation: rise-in 720ms var(--ease-out) both;
+}
+
+/* Soft glow-blob drift: very slow, small-amplitude translate so the
+   atmospheric blobs breathe behind content. Reduced-motion zeroes it. */
+@keyframes blob-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(3%, -2.5%) scale(1.04);
+  }
+}
+.animate-blob {
+  animation: blob-drift 18s var(--ease-in-out) infinite;
+}
+
+/* Hero headline: a slower blur-and-rise for the single biggest statement. */
+@keyframes headline-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.animate-headline {
+  animation: headline-in 900ms var(--ease-out) both;
+}
+
 /* Example-card idle drift: very subtle, infinite, translateY-only so it
    never collides with the scale/opacity entrance animation on the parent
    element. Under prefers-reduced-motion below, animation-duration collapses
@@ -101,6 +192,11 @@
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+  /* Reveals must not be left invisible if the observer never fires. */
+  .reveal {
+    opacity: 1 !important;
+    animation: none !important;
   }
 }
 

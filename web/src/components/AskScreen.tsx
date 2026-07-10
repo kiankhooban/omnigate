@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import DatasetPicker from './DatasetPicker'
 import ExampleCard, { type CardTint } from './ExampleCard'
+import PointCloud from './PointCloud'
 import { useOmni } from '../state/useOmni'
 
 function MagnifierIcon({ className }: { className?: string }) {
@@ -126,19 +127,20 @@ function AskScreen() {
 
   return (
     <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-6 py-20 text-center">
-      {/* Texture: soft glow blobs, low opacity, heavily blurred, behind
-          everything. Blue per DESIGN.md's texture section (pastel tints stay
-          reserved for the cards themselves). */}
+      {/* The signature hero motif: a live point cloud of REAL papalexi cells
+          (public/cells.json), sitting behind the hero text. The radial mask
+          melts it into the powder ground and keeps the centre readable. The
+          ambient glow blobs are provided globally by App's <GlowField />. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-24 top-6 h-72 w-72 rounded-full opacity-[0.14] blur-[100px]"
-        style={{ background: 'radial-gradient(circle, var(--accent-blue) 0%, transparent 70%)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-20 bottom-0 h-80 w-80 rounded-full opacity-[0.12] blur-[110px]"
-        style={{ background: 'radial-gradient(circle, var(--accent-blue) 0%, transparent 70%)' }}
-      />
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[60%]"
+        style={{
+          maskImage: 'radial-gradient(ellipse 72% 66% at 50% 40%, black 42%, transparent 100%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 72% 66% at 50% 40%, black 42%, transparent 100%)',
+        }}
+      >
+        <PointCloud className="h-full w-full" />
+      </div>
 
       {/* Optional dotted sine-wave connectors (DESIGN.md "Texture & depth"),
           echoing IWC -- quiet, hairline, --faint, decorative only.
@@ -177,21 +179,33 @@ function AskScreen() {
         />
       </svg>
 
-      <div className="relative z-10 flex w-full max-w-2xl flex-col items-center gap-10">
-        <h1 className="max-w-2xl animate-enter text-balance font-marker text-[clamp(2.75rem,7vw,4.5rem)] leading-[1.05] text-ink-strong">
+      <div className="relative z-10 flex w-full max-w-2xl flex-col items-center gap-8">
+        {/* IWC caps-serif hero. The literal text stays lowercase (CSS uppercases
+            it via display-caps) so the accessible name and existing tests read
+            "what do you want to know?" unchanged. */}
+        <h1 className="display-caps animate-headline max-w-3xl text-balance font-display text-[clamp(2.6rem,6.6vw,4.8rem)] font-medium leading-[0.98] text-ink-strong">
           what do you want to know?
         </h1>
 
+        {/* The single marker accent (Caveat), demoted from hero to a small
+            handwritten note under it. */}
+        <p
+          className="animate-enter -mt-3 font-marker text-2xl leading-none text-muted"
+          style={{ animationDelay: '120ms' }}
+        >
+          ask your real data anything
+        </p>
+
         <form
           className="flex w-full max-w-2xl flex-col items-center gap-6 animate-enter"
-          style={{ animationDelay: '80ms' }}
+          style={{ animationDelay: '160ms' }}
           onSubmit={handleSubmit}
         >
           <label htmlFor={inputId} className="sr-only">
             Your question about the data
           </label>
-          <div className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink">
-            <MagnifierIcon className="h-5 w-5 shrink-0 text-faint" />
+          <div className="frost flex w-full items-center gap-3 rounded-2xl px-5 py-4 transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-ink">
+            <MagnifierIcon className="h-5 w-5 shrink-0 text-accent-blue" />
             <input
               id={inputId}
               type="text"
