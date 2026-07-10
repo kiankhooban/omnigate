@@ -26,7 +26,21 @@ type Pt = {
   hi: boolean
 }
 
-function PointCloud({ className = '' }: { className?: string }) {
+// Point colours per ground. `light` (for deep-navy panels) is the hero case:
+// bright powder/cyan cells that glow against the dark. `dark` is navy cells
+// for the rare powder-ground use.
+const TONE = {
+  light: { base: '150,190,238', hi: '150,220,255' },
+  dark: { base: '42,64,132', hi: '96,140,214' },
+} as const
+
+function PointCloud({
+  className = '',
+  tone = 'dark',
+}: {
+  className?: string
+  tone?: keyof typeof TONE
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const reduced = useReducedMotion()
 
@@ -46,6 +60,7 @@ function PointCloud({ className = '' }: { className?: string }) {
     let maxx = 1
     let miny = 0
     let maxy = 1
+    const col = TONE[tone]
 
     function resize() {
       const parent = canvas?.parentElement
@@ -87,7 +102,7 @@ function PointCloud({ className = '' }: { className?: string }) {
         y = cy + (y - cy) * breathe
         ctx.beginPath()
         ctx.arc(x, y, p.r, 0, Math.PI * 2)
-        ctx.fillStyle = p.hi ? `rgba(96,140,214,${p.a})` : `rgba(42,64,132,${p.a})`
+        ctx.fillStyle = p.hi ? `rgba(${col.hi},${p.a})` : `rgba(${col.base},${p.a})`
         ctx.fill()
       }
       ctx.restore()
@@ -118,10 +133,10 @@ function PointCloud({ className = '' }: { className?: string }) {
           x,
           y,
           phase: (i * 0.618) % (Math.PI * 2),
-          amp: reduced ? 0 : 0.6 + (i % 5) * 0.28,
-          r: 0.7 + (((i * 7) % 10) / 10) * 0.95,
-          a: 0.2 + (((i * 13) % 10) / 10) * 0.34,
-          hi: i % 9 === 0,
+          amp: reduced ? 0 : 0.7 + (i % 5) * 0.32,
+          r: 1.0 + (((i * 7) % 10) / 10) * 1.4,
+          a: 0.34 + (((i * 13) % 10) / 10) * 0.5,
+          hi: i % 7 === 0,
         }))
         resize()
         cancelAnimationFrame(raf)
@@ -141,7 +156,7 @@ function PointCloud({ className = '' }: { className?: string }) {
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', onResize)
     }
-  }, [reduced])
+  }, [reduced, tone])
 
   return <canvas ref={canvasRef} aria-hidden="true" className={`pointer-events-none ${className}`} />
 }

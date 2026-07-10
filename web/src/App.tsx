@@ -63,11 +63,10 @@ function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: 
 function FrontDoor() {
   const [mode, setMode] = useState<FrontDoorMode>('analyze')
   return (
-    <>
-      <p className="mb-2 font-sans text-xs uppercase tracking-[0.06em] text-faint">OmniGate</p>
+    <div className="flex w-full flex-col items-center">
       <ModeToggle mode={mode} onChange={setMode} />
       {mode === 'analyze' ? <AskScreen /> : <PredictInput />}
-    </>
+    </div>
   )
 }
 
