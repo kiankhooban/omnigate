@@ -157,6 +157,30 @@
 .aurora-c {
   animation: aurora-c 38s var(--ease-in-out) infinite;
 }
+/* Front-door mode crossfade (Analyze <-> Predict). App.tsx names the content
+   region 'frontdoor' and drives the swap through the View Transitions API;
+   these rules give it a soft fade + slight vertical drift instead of the
+   browser-default hard crossfade. The aurora and top bar are outside the named
+   region, so they stay live and un-snapshotted. */
+@keyframes frontdoor-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes frontdoor-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+::view-transition-old(frontdoor) {
+  animation: frontdoor-out 260ms var(--ease-in-out) both;
+}
+::view-transition-new(frontdoor) {
+  animation: frontdoor-in 360ms var(--ease-in-out) both;
+}
+
 /* Light text roles for content sitting directly on the navy ground. */
 .on-navy {
   color: oklch(0.92 0.042 258);

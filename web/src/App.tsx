@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import AskScreen from './components/AskScreen'
 import AuroraBackground from './components/AuroraBackground'
 import GlowField from './components/GlowField'
@@ -63,6 +64,26 @@ function ModeToggle({ mode, onChange }: { mode: FrontDoorMode; onChange: (mode: 
  */
 function FrontDoor() {
   const [mode, setMode] = useState<FrontDoorMode>('analyze')
+
+  // Smooth crossfade between Analyze and Predict instead of a hard swap. The
+  // View Transitions API snapshots the front-door content (view-transition-name
+  // 'frontdoor', set below) before and after the mode change and tweens between
+  // them; flushSync forces React's DOM update to happen inside the transition
+  // callback. Browsers without the API (or with reduced-motion) fall back to an
+  // instant swap.
+  function selectMode(next: FrontDoorMode) {
+    if (next === mode) return
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void
+    }
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (doc.startViewTransition && !reduce) {
+      doc.startViewTransition(() => flushSync(() => setMode(next)))
+    } else {
+      setMode(next)
+    }
+  }
+
   return (
     <div className="bg-aurora-base relative min-h-[100dvh] w-full overflow-hidden">
       {/* Soft luminous aurora gradient mesh (IWC's hero), slowly drifting. */}
@@ -71,12 +92,16 @@ function FrontDoor() {
           logo mark and a MENU control on the same top axis. */}
       <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-content items-center justify-between px-6 py-6 sm:px-10">
         <span className="font-display on-navy text-2xl leading-none tracking-[0.02em]">OmniGate</span>
-        <ModeToggle mode={mode} onChange={setMode} />
+        <ModeToggle mode={mode} onChange={selectMode} />
       </header>
       {/* Content is deliberately NOT centered: AskScreen/PredictInput are
           left-aligned (max-w-4xl, items-start) so the headline sits on a strong
-          left editorial axis with open negative space to the right. */}
-      <div className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col justify-center px-6 py-28 sm:px-10">
+          left editorial axis with open negative space to the right. The
+          view-transition-name lets selectMode() crossfade this region on toggle. */}
+      <div
+        className="relative z-10 mx-auto flex min-h-[100dvh] max-w-content flex-col justify-center px-6 py-28 sm:px-10"
+        style={{ viewTransitionName: 'frontdoor' }}
+      >
         {mode === 'analyze' ? <AskScreen /> : <PredictInput />}
       </div>
     </div>

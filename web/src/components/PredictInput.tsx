@@ -48,8 +48,10 @@ function PredictInput() {
         <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] leading-[0.92]">
           what if you perturb...?
         </h1>
-        {/* Purpose line: users landed here with no idea what Predict does. */}
-        <p className="max-w-xl font-sans text-[15px] leading-relaxed on-navy-muted">
+        {/* Purpose line: users landed here with no idea what Predict does.
+            Set in the Caveat marker font to match AskScreen's "ask your real
+            data anything" note. */}
+        <p className="max-w-2xl font-marker text-2xl leading-snug on-navy-muted">
           Name a knockout or drug OmniGate has never measured. It predicts the effect by blending
           real expression signatures from the closest perturbations it <em className="not-italic accent-on-navy">has</em> measured,
           then shows how well that method holds up.
