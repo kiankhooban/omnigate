@@ -120,6 +120,11 @@ function AuditContent({ audit }: { audit: Audit }) {
         <p className="mt-2.5 font-mono text-[12px] tabular-nums text-muted">
           arm difference (claude − random), directional: {mono(diff.mean_diff)} [{mono(diff.ci_low)}, {mono(diff.ci_high)}]
         </p>
+        <p className="mt-2 font-sans text-[12px] leading-relaxed text-faint">
+          This measures the method overall, not your specific query: the same
+          leave-one-out score across all {audit.n} atlas perturbations, so it does
+          not change per prediction.
+        </p>
       </div>
 
       <div className="flex flex-col gap-4 border-b border-hairline px-6 py-5">

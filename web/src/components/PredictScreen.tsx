@@ -100,13 +100,16 @@ function PredictScreen() {
 
       {status === 'done' && prediction && <PredictionCard prediction={prediction} />}
 
-      {/* Task C5: the self-audit trust centerpiece, at the bottom of every
-          Predict screen state (loading/error/done) -- it backs "why trust
-          this prediction" independent of whether THIS query's prediction
-          succeeded. AuditPanel triggers its own useAudit().load() on
-          mount; that load is idempotent/cached (module-level fetch-once),
-          so it never refetches across repeated predictions. */}
-      <AuditPanel />
+      {/* Task C5: the self-audit trust centerpiece, shown once a prediction
+          has landed (not during the loading spinner, where it read as if it
+          were computing for THIS query). It is a GLOBAL, precomputed
+          property of the atlas + method -- the same numbers for every query
+          by design -- so it belongs under the finished card as the trust
+          frame, not attached to the in-flight prediction. AuditPanel
+          triggers its own useAudit().load() on mount; that load is
+          idempotent/cached (module-level fetch-once), so it never refetches
+          across repeated predictions. */}
+      {status === 'done' && <AuditPanel />}
     </div>
   )
 }
