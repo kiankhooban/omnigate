@@ -24,7 +24,7 @@ export default {
       },
       fontFamily: {
         display: ['"ITC Garamond Narrow"', 'ui-serif', 'serif'],
-        sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
+        sans: ['"Helvetica Neue"', 'Helvetica', 'Arial', 'system-ui', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
         marker: ['"Caveat Variable"', 'cursive'],
       },

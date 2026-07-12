@@ -158,8 +158,8 @@ function AskScreen() {
         </h1>
         <p className="font-marker text-2xl leading-none on-navy-muted">ask your real data anything</p>
         {/* Plain-English "what is this": closes the gap for a first-time
-            visitor who doesn't know what the box is for. */}
-        <p className="max-w-xl font-sans text-[14px] leading-relaxed on-navy-faint">
+            visitor. Set in the Caveat marker font to match the note above. */}
+        <p className="max-w-xl font-marker text-xl leading-snug on-navy-muted">
           Ask a question about a real single-cell dataset in plain English. OmniGate writes and runs
           the analysis for you, then shows the figure, the numbers, and the exact code it ran.
         </p>
@@ -228,7 +228,7 @@ function AskScreen() {
 
         {/* Example queries, now beside the command area. Drag one onto the box,
             or tap it (both call the same fill). */}
-        <aside className="animate-enter flex w-full max-w-2xl flex-col gap-3 xl:max-w-none xl:flex-1" style={{ animationDelay: '220ms' }}>
+        <aside className="animate-enter flex w-full max-w-2xl flex-col gap-3 xl:-mt-8 xl:max-w-none xl:flex-1" style={{ animationDelay: '220ms' }}>
           <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">
             Drag or tap an example
           </p>
