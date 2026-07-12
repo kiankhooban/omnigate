@@ -24,3 +24,20 @@ export async function fetchDatasets(signal?: AbortSignal): Promise<Dataset[]> {
   }
   return (await res.json()) as Dataset[]
 }
+
+/** Composition of the Predict reference atlas (GET /api/atlas). Predict does
+ * not use the Analyze dataset picker -- it blends measured signatures across
+ * this fixed atlas, so the UI surfaces what it's built from. */
+export interface AtlasSummary {
+  datasets: string[]
+  n: number
+  domains: { domain: string; count: number; labels: string[] }[]
+}
+
+export async function fetchAtlas(signal?: AbortSignal): Promise<AtlasSummary> {
+  const res = await fetch(`${API_BASE}/api/atlas`, { signal })
+  if (!res.ok) {
+    throw new Error(`GET /api/atlas failed: ${res.status} ${res.statusText}`)
+  }
+  return (await res.json()) as AtlasSummary
+}

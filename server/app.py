@@ -139,6 +139,27 @@ def post_predict(body: PredictRequest):
     return predict.predict(client, body.query)
 
 
+@app.get("/api/atlas")
+def get_atlas():
+    """Composition of the Predict reference atlas, so the UI can tell users what
+    Predict actually reasons from (it is NOT the Analyze dataset picker -- Predict
+    blends measured signatures across the atlas). Key-free: read straight off the
+    committed predict.ATLAS, no network call, no fabrication. Grouped by domain
+    with the real perturbation labels."""
+    perts = predict.ATLAS["perturbations"]
+    by_domain: dict[str, list[str]] = {}
+    for p in perts:
+        by_domain.setdefault(p["domain"], []).append(p["label"])
+    return {
+        "datasets": predict.ATLAS.get("meta", {}).get("datasets", []),
+        "n": len(perts),
+        "domains": [
+            {"domain": domain, "count": len(labels), "labels": labels}
+            for domain, labels in by_domain.items()
+        ],
+    }
+
+
 @app.get("/api/audit")
 def get_audit():
     """Task C5: the full 3-arm leave-one-out self-audit (random_neighbors

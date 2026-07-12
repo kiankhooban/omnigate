@@ -69,6 +69,14 @@ vi.mock('../lib/api', () => ({
       description: 'drug screen',
     },
   ]),
+  fetchAtlas: vi.fn().mockResolvedValue({
+    datasets: ['papalexi', 'sciplex2'],
+    n: 13,
+    domains: [
+      { domain: 'interferon', count: 9, labels: [] },
+      { domain: 'drug', count: 4, labels: [] },
+    ],
+  }),
 }))
 
 function stubMatchMedia(reduced = false) {

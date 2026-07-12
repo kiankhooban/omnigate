@@ -1,6 +1,14 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { usePredict } from '../state/usePredict'
 import { useRotatingPlaceholder } from '../lib/useRotatingPlaceholder'
+import { fetchAtlas, type AtlasSummary } from '../lib/api'
+
+// Display names for the atlas source dataset ids (from atlas.json meta).
+const DATASET_NAMES: Record<string, string> = {
+  papalexi: 'Papalexi',
+  sciplex2: 'sci-Plex2',
+  adamson: 'Adamson',
+}
 
 // Perturbations the empty box cycles through so a first-timer sees the shape of
 // a valid entry. Index 0 keeps the original single example (deterministic).
@@ -54,6 +62,20 @@ function PredictInput() {
 
   const canPredict = query.trim().length > 0
   const placeholder = useRotatingPlaceholder(PLACEHOLDER_PERTURBATIONS, query.trim().length === 0)
+
+  // What Predict actually reasons from -- surfaced because it is NOT the Analyze
+  // dataset picker and was invisible until now. Progressive enhancement: if the
+  // fetch fails, the note simply doesn't render (never blocks the input).
+  const [atlas, setAtlas] = useState<AtlasSummary | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchAtlas(controller.signal)
+      .then(setAtlas)
+      .catch(() => {
+        /* note is optional; ignore fetch/abort errors */
+      })
+    return () => controller.abort()
+  }, [])
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -113,6 +135,18 @@ function PredictInput() {
             className="w-full bg-transparent font-sans text-base text-ink placeholder:text-faint focus:outline-none"
           />
         </div>
+
+        {/* What Predict reasons from (mirrors the Analyze dataset caption).
+            Data-driven from the real atlas, so it can't drift from the truth. */}
+        {atlas && (
+          <p aria-live="polite" className="max-w-2xl font-sans text-[12px] leading-relaxed on-navy-faint">
+            Reasons from a fixed reference atlas of {atlas.n} measured perturbations (not the Analyze
+            datasets):{' '}
+            {atlas.domains.map((d) => `${d.count} ${d.domain}`).join(', ')}, blended from{' '}
+            {atlas.datasets.map((id) => DATASET_NAMES[id] ?? id).join(' + ')}. Entries near these
+            domains predict best.
+          </p>
+        )}
 
         {/* Example prompts so users know what to type; tapping fills + focuses. */}
         <div className="flex flex-wrap items-center gap-2">
