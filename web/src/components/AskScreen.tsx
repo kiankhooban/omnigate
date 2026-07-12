@@ -146,13 +146,13 @@ function AskScreen() {
   }
 
   return (
-    <div className="relative flex w-full max-w-4xl flex-col items-start gap-9">
+    <div className="relative flex w-full max-w-content flex-col items-start gap-9">
       {/* Hero: light ITC Garamond caps on the aurora, left-aligned on a strong
           editorial axis (IWC pushes headlines off dead-center, leaving open
           negative space to the right). The literal text stays lowercase
           (display-caps uppercases it in CSS) so the accessible name / tests
           read "what do you want to know?" unchanged. */}
-      <div className="animate-headline flex flex-col items-start gap-4 text-left">
+      <div className="animate-headline flex max-w-4xl flex-col items-start gap-4 text-left">
         <h1 className="display-caps on-navy font-display text-[clamp(3rem,8.5vw,6rem)] font-medium leading-[0.92]">
           what do you want to know?
         </h1>
@@ -168,10 +168,10 @@ function AskScreen() {
       {/* Two columns: the command area on the left, the example queries in the
           previously-empty space to its right. Collapses to a single stacked
           column below lg. */}
-      <div className="flex w-full flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
+      <div className="flex w-full flex-col gap-8 xl:flex-row xl:items-start xl:gap-14">
         {/* Command area: light/frosted panels floating on the aurora. */}
         <form
-          className="animate-enter flex w-full flex-col items-start gap-6 lg:max-w-lg"
+          className="animate-enter flex w-full max-w-2xl flex-col items-start gap-6 xl:shrink-0"
           style={{ animationDelay: '160ms' }}
           onSubmit={handleSubmit}
         >
@@ -228,11 +228,11 @@ function AskScreen() {
 
         {/* Example queries, now beside the command area. Drag one onto the box,
             or tap it (both call the same fill). */}
-        <aside className="animate-enter flex w-full flex-col gap-3 lg:w-72 lg:shrink-0" style={{ animationDelay: '220ms' }}>
+        <aside className="animate-enter flex w-full max-w-2xl flex-col gap-3 xl:max-w-none xl:flex-1" style={{ animationDelay: '220ms' }}>
           <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">
             Drag or tap an example
           </p>
-          <div className="flex w-full flex-col gap-3">
+          <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
             {EXAMPLE_QUESTIONS.map((ex, i) => (
               <ExampleCard
                 key={ex.id}
