@@ -53,7 +53,12 @@ function ExampleCard({
         <button
           type="button"
           onClick={() => onSelect(question)}
-          className="frost w-full rounded-2xl px-4 py-3.5 text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData('text/plain', question)
+            e.dataTransfer.effectAllowed = 'copy'
+          }}
+          className="frost w-full cursor-grab rounded-2xl px-4 py-3.5 text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
         >
           <span className="flex items-center gap-1.5 font-sans text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
             <span
