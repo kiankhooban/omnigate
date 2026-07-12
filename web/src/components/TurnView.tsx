@@ -33,7 +33,7 @@ function StaticCodeBlock({ code }: { code: string }) {
   const lines = code.split('\n')
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-surface-2">
+    <div className="min-w-0 overflow-hidden panel-inset">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-5 py-3">
         <span className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Code</span>
         <div className="flex items-center gap-3">

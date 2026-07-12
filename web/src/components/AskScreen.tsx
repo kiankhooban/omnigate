@@ -1,7 +1,18 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import DatasetPicker from './DatasetPicker'
 import ExampleCard, { type CardTint } from './ExampleCard'
 import { useOmni } from '../state/useOmni'
+import { useRotatingPlaceholder } from '../lib/useRotatingPlaceholder'
+
+// Placeholder phrasings the empty command box cycles through, so a first-time
+// visitor sees the SHAPE of a question instead of a blank field. Index 0 stays
+// the original single-example string (deterministic first paint).
+const PLACEHOLDER_QUESTIONS = [
+  'which knockout kills the interferon response?',
+  'cluster the cells and find the odd population',
+  'which genes separate STAT2 knockout from control?',
+  'show the top marker genes per cluster',
+]
 
 function MagnifierIcon({ className }: { className?: string }) {
   return (
@@ -90,14 +101,34 @@ function AskScreen() {
   const [query, setQuery] = useState('')
   const [datasetId, setDatasetId] = useState<string | null>(null)
   const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const run = useOmni((s) => s.run)
 
   const canRun = query.trim().length > 0 && datasetId !== null
+  const placeholder = useRotatingPlaceholder(PLACEHOLDER_QUESTIONS, query.trim().length === 0)
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!canRun || !datasetId) return
     run(datasetId, query.trim())
+  }
+
+  // Clicking an example fills the box AND focuses it, so the user sees where
+  // their words land and can edit or hit enter -- a silent fill left people
+  // unsure anything happened.
+  function handleExample(question: string) {
+    setQuery(question)
+    inputRef.current?.focus()
+  }
+
+  // "Surprise me": pick a random example and run it immediately -- the
+  // lowest-friction path to a first real result for someone who has no idea
+  // what to type. Falls back to fill+focus if the dataset is still loading.
+  function handleSurprise() {
+    const pick = EXAMPLE_QUESTIONS[Math.floor(Math.random() * EXAMPLE_QUESTIONS.length)]
+    setQuery(pick.question)
+    if (datasetId) run(datasetId, pick.question)
+    else inputRef.current?.focus()
   }
 
   return (
@@ -112,6 +143,12 @@ function AskScreen() {
           what do you want to know?
         </h1>
         <p className="font-marker text-2xl leading-none on-navy-muted">ask your real data anything</p>
+        {/* Plain-English "what is this": closes the gap for a first-time
+            visitor who doesn't know what the box is for. */}
+        <p className="max-w-xl font-sans text-[14px] leading-relaxed on-navy-faint">
+          Ask a question about a real single-cell dataset in plain English. OmniGate writes and runs
+          the analysis for you, then shows the figure, the numbers, and the exact code it ran.
+        </p>
       </div>
 
       {/* Command area: light/frosted panels floating on the aurora, left-aligned
@@ -128,39 +165,57 @@ function AskScreen() {
           <MagnifierIcon className="h-5 w-5 shrink-0 text-accent-blue" />
           <input
             id={inputId}
+            ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. which knockout kills the interferon response?"
+            placeholder={`e.g. ${placeholder}`}
             className="w-full bg-transparent font-sans text-base text-ink placeholder:text-faint focus:outline-none"
           />
         </div>
 
         <DatasetPicker value={datasetId} onChange={setDatasetId} />
 
-        <button
-          type="submit"
-          disabled={!canRun}
-          className="mt-2 inline-flex items-center gap-2 rounded-full bg-bg px-7 py-3.5 font-sans text-sm font-semibold text-ink-strong shadow-[0_18px_44px_-20px_oklch(0.1_0.05_260_/_0.8)] transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:oklch(0.8_0.1_240)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
-        >
-          Run analysis
-          <ArrowIcon className="h-4 w-4" />
-        </button>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={!canRun}
+            className="inline-flex items-center gap-2 rounded-full bg-bg px-7 py-3.5 font-sans text-sm font-semibold text-ink-strong shadow-[0_18px_44px_-20px_oklch(0.1_0.05_260_/_0.8)] transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:oklch(0.8_0.1_240)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
+          >
+            Run analysis
+            <ArrowIcon className="h-4 w-4" />
+          </button>
+          {/* Zero-friction first result for the "I don't know what to type"
+              visitor: fills a real question and runs it. */}
+          <button
+            type="button"
+            onClick={handleSurprise}
+            className="inline-flex items-center gap-2 rounded-full border border-[color:oklch(0.8_0.06_260_/_0.5)] px-5 py-3.5 font-sans text-sm font-medium on-navy transition-colors duration-150 ease-out hover:border-[color:oklch(0.85_0.06_260)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
+          >
+            Surprise me
+          </button>
+        </div>
       </form>
 
-      {/* Example queries: a tidy grid of frosted cards floating on the navy. */}
-      <div className="grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
-        {EXAMPLE_QUESTIONS.map((ex, i) => (
-          <ExampleCard
-            key={ex.id}
-            tint={ex.tint}
-            label={ex.label}
-            question={ex.question}
-            onSelect={setQuery}
-            className="animate-card-enter w-full"
-            style={{ animationDelay: `${200 + i * 60}ms` }}
-          />
-        ))}
+      {/* Example queries: labeled so it's obvious they're the starting point,
+          and tapping one fills + focuses the box (see handleExample). */}
+      <div className="flex w-full max-w-2xl flex-col gap-3">
+        <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">
+          Not sure where to start? Tap an example
+        </p>
+        <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+          {EXAMPLE_QUESTIONS.map((ex, i) => (
+            <ExampleCard
+              key={ex.id}
+              tint={ex.tint}
+              label={ex.label}
+              question={ex.question}
+              onSelect={handleExample}
+              className="animate-card-enter w-full"
+              style={{ animationDelay: `${200 + i * 60}ms` }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   )

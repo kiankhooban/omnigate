@@ -24,7 +24,7 @@ function PriorTurnStrip({ turn, index }: PriorTurnStripProps) {
   const [expanded, setExpanded] = useState(false)
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-surface">
+    <div className="min-w-0 overflow-hidden panel">
       <button
         type="button"
         aria-expanded={expanded}

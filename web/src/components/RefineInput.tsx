@@ -56,7 +56,7 @@ function RefineInput() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex w-full items-center gap-3 rounded-2xl border border-hairline bg-surface px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink"
+      className="flex w-full items-center gap-3 panel px-5 py-4 transition-colors duration-150 ease-out focus-within:border-ink"
     >
       <label htmlFor={inputId} className="sr-only">
         Refine this analysis
