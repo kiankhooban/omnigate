@@ -1,5 +1,7 @@
 # OmniGate
 
+![OmniGate](docs/screenshots/thumbnail.png)
+
 **Ask real single-cell data a question in plain English. OmniGate writes the analysis, runs it on the actual data, and shows you the figure, the numbers, and the code it ran. Then it predicts perturbations nobody has measured, and grades its own reliability instead of asking you to take its word for it.**
 
 OmniGate has two modes:
@@ -8,6 +10,20 @@ OmniGate has two modes:
 - **Predict** estimates the effect of a perturbation (a gene knockout or a drug) that was never measured, by blending the real expression signatures of the closest perturbations that *were* measured. It then shows a leave-one-out self-audit so you can see how far to trust it.
 
 The rule the whole project is built on: **every number shown is computed from real data.** The model chooses what to compute and which analogs to reason from; it never invents a measurement.
+
+---
+
+## Screenshots
+
+**Analyze** and **Predict** share one design language: a soft periwinkle-to-navy gradient that reacts to the cursor, an editorial serif, and frosted panels.
+
+| Analyze | Predict |
+|---|---|
+| ![Analyze front door](docs/screenshots/analyze-front.png) | ![Predict front door](docs/screenshots/predict-front.png) |
+
+A finished analysis. The question became real Python, the code ran on the actual dataset, and the chart, the statistics, and the interpretation all come from that run.
+
+![Analyze result with figure, stats, interpretation, and generated code](docs/screenshots/analyze-result.png)
 
 ---
 
