@@ -75,6 +75,11 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
     )
   }
 
+  // The currently-selected dataset, so we can show its real description + size
+  // below the picker -- users otherwise can't tell which screen fits their
+  // question. Uses the backend's own description (never invented copy).
+  const activeDataset = datasets.find((d) => d.id === value)
+
   return (
     <div className="flex w-full flex-col items-start gap-2">
       <p className="font-sans text-[11px] uppercase tracking-[0.18em] on-navy-faint">Dataset</p>
@@ -88,6 +93,7 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
           return (
             <label
               key={d.id}
+              title={d.description}
               className={`relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 text-center transition-colors duration-150 ease-out ${
                 selected
                   ? 'bg-surface text-ink-strong shadow-[0_6px_18px_-10px_oklch(0.2_0.1_265_/_0.5)]'
@@ -114,6 +120,16 @@ function DatasetPicker({ value, onChange }: DatasetPickerProps) {
           )
         })}
       </div>
+
+      {/* What the selected dataset actually is, so users pick the right one. */}
+      {activeDataset && (
+        <p aria-live="polite" className="max-w-2xl font-sans text-[12px] leading-relaxed on-navy-faint">
+          {activeDataset.description}{' '}
+          <span className="on-navy-muted">
+            {activeDataset.n_cells.toLocaleString()} cells · {activeDataset.n_genes.toLocaleString()} genes.
+          </span>
+        </p>
+      )}
     </div>
   )
 }
