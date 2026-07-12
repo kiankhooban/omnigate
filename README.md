@@ -130,17 +130,6 @@ The API key stays on the server. It is read from `.env`, never logged, never sen
 
 ---
 
-## Safety and limitations (read before you deploy this publicly)
-
-This is a demo. It is honest about what it is:
-
-- **The code sandbox is demo-grade, not production.** It raises the bar against buggy or mildly adversarial generated code, but a subprocess still shares the host kernel. Do not expose Analyze to untrusted users without real isolation (a gVisor / Firecracker / Vercel-Sandbox style container).
-- **Confidence is intentionally conservative.** Single-cell signatures are noisy, so "high" confidence is rare by design.
-- **The atlas is small (13 perturbations).** The method extends to the full scPerturb corpus but is deliberately not scaled here.
-- **Font license:** the bundled ITC Garamond Light Narrow is a commercial typeface. Before making this repository public, replace it with an open font (for example EB Garamond, SIL OFL) or confirm you have redistribution rights.
-
----
-
 ## License
 
 Source code: [MIT](./LICENSE). Datasets and fonts retain their own licenses (see above).
