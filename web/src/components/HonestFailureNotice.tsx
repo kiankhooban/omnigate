@@ -27,7 +27,7 @@ function HonestFailureNotice({ result }: HonestFailureNoticeProps) {
   return (
     <section
       aria-label="Could not compute"
-      className="rounded-2xl border border-hairline bg-surface p-6"
+      className="panel p-6"
     >
       <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Could not compute</p>
       <h2 className="mt-2 text-balance font-display text-2xl leading-snug text-ink-strong sm:text-3xl">

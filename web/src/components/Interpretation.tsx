@@ -29,7 +29,7 @@ function Interpretation({ text }: InterpretationProps) {
   const { headline, body } = splitInterpretation(text)
 
   return (
-    <section aria-label="Interpretation" className="rounded-2xl border border-hairline bg-surface p-6">
+    <section aria-label="Interpretation" className="panel p-6">
       <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Interpretation</p>
       <h2 className="mt-2 text-balance font-display text-2xl leading-snug text-ink-strong sm:text-3xl">
         {headline}

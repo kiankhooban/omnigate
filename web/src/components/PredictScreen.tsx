@@ -25,7 +25,7 @@ function PredictingIndicator() {
   return (
     <section
       aria-label="Predicting"
-      className="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-surface-2"
+      className="min-w-0 overflow-hidden panel-inset"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-hairline bg-surface px-5 py-3">
         <span className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Prediction</span>
@@ -49,7 +49,7 @@ function PredictingIndicator() {
  */
 function PredictErrorPanel({ message }: { message: string }) {
   return (
-    <section aria-label="Prediction error" className="rounded-2xl border border-hairline bg-surface p-6">
+    <section aria-label="Prediction error" className="panel p-6">
       <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Could not predict</p>
       <h2 className="mt-2 text-balance font-display text-2xl leading-snug text-ink-strong sm:text-3xl">
         This prediction could not be computed.
@@ -76,22 +76,24 @@ function PredictScreen() {
   if (status === 'idle') return null
 
   return (
-    <div className="relative mx-auto flex w-full max-w-content flex-col gap-8 px-6 py-16 text-left">
-      <header className="animate-enter flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">OmniGate</p>
-          <h1 className="font-display text-3xl text-ink-strong sm:text-4xl">{headline(status)}</h1>
+    <div className="relative mx-auto flex w-full max-w-content flex-col gap-8 px-6 py-16 text-left sm:px-10">
+      {/* Top bar + editorial headline: matches the front door and ResultScreen. */}
+      <header className="animate-enter flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <span className="font-display text-2xl leading-none tracking-[0.02em] text-ink-strong">OmniGate</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={reset}
+              className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
+            >
+              new prediction
+            </button>
+          </div>
         </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={reset}
-            className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
-          >
-            new prediction
-          </button>
-        </div>
+        <h1 className="display-caps font-display text-[clamp(2.5rem,5vw,3.75rem)] leading-[0.95] text-ink-strong">
+          {headline(status)}
+        </h1>
       </header>
 
       {status === 'loading' && <PredictingIndicator />}

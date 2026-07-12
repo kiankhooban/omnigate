@@ -118,6 +118,33 @@
   background: linear-gradient(150deg, oklch(0.27 0.09 278) 0%, oklch(0.32 0.1 268) 46%, oklch(0.24 0.09 288) 100%);
 }
 
+/* ---------------------------------------------------------------- */
+/* Powder workspace panels (Result / Predict output). The workspace  */
+/* is the calm powder half of the two-tone system; these are light   */
+/* floating cards that echo the front door's frosted panels (soft    */
+/* navy-tinted shadow, hairline frame) without the navy translucency.*/
+/* ---------------------------------------------------------------- */
+.panel {
+  background: var(--surface);
+  border: 1px solid color-mix(in oklch, var(--hairline) 82%, transparent);
+  border-radius: 1rem;
+  box-shadow: 0 18px 44px -30px oklch(0.2 0.09 262 / 0.5);
+}
+.panel-inset {
+  background: var(--surface-2);
+  border: 1px solid color-mix(in oklch, var(--hairline) 78%, transparent);
+  border-radius: 1rem;
+}
+/* Navy statement band for the self-audit: the two-tone reverse that ties the
+   powder workspace back to the front door's navy aurora (the trust
+   centerpiece earns the room's one dark panel). */
+.panel-navy {
+  background: linear-gradient(158deg, oklch(0.3 0.09 276) 0%, oklch(0.24 0.08 286) 100%);
+  border: 1px solid color-mix(in oklch, oklch(0.62 0.1 262) 42%, transparent);
+  border-radius: 1rem;
+  box-shadow: 0 30px 72px -34px oklch(0.14 0.07 262 / 0.68);
+}
+
 /* Aurora blooms: large, soft, heavily-blurred radial blooms that slowly
    drift + scale on long staggered loops, creating IWC's flowing gradient
    mesh. Reduced-motion collapses the drift to a static field. */

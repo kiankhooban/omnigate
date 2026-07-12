@@ -117,7 +117,7 @@ function ConnectingIndicator() {
   return (
     <section
       aria-label="Connecting"
-      className="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-surface-2"
+      className="min-w-0 overflow-hidden panel-inset"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-hairline bg-surface px-5 py-3">
         <span className="font-sans text-xs uppercase tracking-[0.06em] text-faint">
@@ -179,34 +179,36 @@ function ResultScreen() {
   }
 
   return (
-    <div className="relative mx-auto flex w-full max-w-content flex-col gap-8 px-6 py-16 text-left">
-      <header className="animate-enter flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">OmniGate</p>
-          <h1 className="font-display text-3xl text-ink-strong sm:text-4xl">
-            {phaseHeadline(phase, honestFailure)}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={reset}
-            className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
-          >
-            new question
-          </button>
-
-          {canRerun && (
+    <div className="relative mx-auto flex w-full max-w-content flex-col gap-8 px-6 py-16 text-left sm:px-10">
+      {/* Top bar + editorial headline: same wordmark + controls axis and the
+          same Garamond display-caps voice as the front door, so the workspace
+          reads as the same product (the powder half of the two-tone system). */}
+      <header className="animate-enter flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <span className="font-display text-2xl leading-none tracking-[0.02em] text-ink-strong">OmniGate</span>
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={handleRerun}
+              onClick={reset}
               className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
             >
-              re-run
+              new question
             </button>
-          )}
+
+            {canRerun && (
+              <button
+                type="button"
+                onClick={handleRerun}
+                className="rounded-full border border-hairline px-4 py-1.5 font-sans text-xs uppercase tracking-[0.06em] text-faint transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.97]"
+              >
+                re-run
+              </button>
+            )}
+          </div>
         </div>
+        <h1 className="display-caps font-display text-[clamp(2.5rem,5vw,3.75rem)] leading-[0.95] text-ink-strong">
+          {phaseHeadline(phase, honestFailure)}
+        </h1>
       </header>
 
       {/* Prior turns (Task F3): collapsed-by-default compact rows, oldest

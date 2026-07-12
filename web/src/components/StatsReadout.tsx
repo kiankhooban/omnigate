@@ -78,7 +78,7 @@ function StatsReadout({ result, label = 'Computed stats' }: StatsReadoutProps) {
   return (
     <section
       aria-label={label}
-      className="rounded-2xl border border-hairline bg-surface-2 p-6"
+      className="panel-inset p-6"
     >
       {headline && (
         <>

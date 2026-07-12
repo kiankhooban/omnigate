@@ -37,7 +37,7 @@ function ControlPanel({ control }: ControlPanelProps) {
   return (
     <section
       aria-label="Negative control"
-      className="rounded-2xl border border-hairline bg-surface p-6"
+      className="panel p-6"
     >
       <p className="font-sans text-xs uppercase tracking-[0.06em] text-faint">Negative control</p>
 

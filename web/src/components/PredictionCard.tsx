@@ -46,7 +46,7 @@ function PredictionCard({ prediction }: PredictionCardProps) {
   const headerLine = targets.length > 0 ? targets.join(', ') : TYPE_BADGE[type]
 
   return (
-    <div className="animate-enter overflow-hidden rounded-2xl border border-hairline bg-surface">
+    <div className="animate-enter overflow-hidden panel">
       {/* 1. Header: label line, headline, type/PREDICTED/confidence chips. */}
       <div className="border-b border-hairline px-6 pt-7 pb-5">
         <p className="font-sans text-[11px] uppercase tracking-[0.06em] text-faint">{headerLine}</p>

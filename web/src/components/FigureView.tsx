@@ -33,7 +33,7 @@ function FigureView({
 
   return (
     <figure
-      className={`overflow-hidden rounded-2xl border border-hairline bg-surface-2 p-4 ${
+      className={`overflow-hidden panel-inset p-4 ${
         reducedMotion ? '' : 'animate-enter'
       }`}
     >
